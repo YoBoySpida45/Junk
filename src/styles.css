@@ -32,7 +32,7 @@ img, svg { max-width: 100%; }
   --radius: 6px; --shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 2px 6px rgba(0,0,0,.5);
   --tower-bg: #0d0f11; --tower-alt: #1b1f23; --tower-text: #f4f7fa; --highlight: #ffe600; --link: #5fd4ff; --accent: #00b7ff;
 }
-.era-2012 .card { background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 2px, transparent 2px 4px), linear-gradient(180deg, #2f343a, #24282c); }
+.mode-dark.era-2012 .card, .mode-dark .era-2012.card { background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 2px, transparent 2px 4px), linear-gradient(180deg, #2f343a, #24282c); }
 
 .era-2016 {
   --bg: #e9edf2; --surface: #ffffff; --surface-2: #dfe6ee; --text: #0e1a2b; --muted: #4c5b70; --border: #c3cdd9;
@@ -55,10 +55,10 @@ img, svg { max-width: 100%; }
 }
 
 /* ------------------------------------------------------ series accents */
-.series-CUP { --series: #d62828; --series-text: #fff; }
-.series-OREILLY { --series: #128a52; --series-text: #fff; }
-.series-TRUCK { --series: #e07a10; --series-text: #111; }
-.series-ARCA { --series: #3d5ae8; --series-text: #fff; }
+.series-CUP { --series: #d62828; --series-text: #fff; --numfont: 'Saira Extra Condensed'; }
+.series-OREILLY { --series: #128a52; --series-text: #fff; --numfont: Teko; }
+.series-TRUCK { --series: #e07a10; --series-text: #111; --numfont: Bungee; }
+.series-ARCA { --series: #3d5ae8; --series-text: #fff; --numfont: 'Racing Sans One'; }
 .era-2008.series-TRUCK, .era-2012.series-TRUCK { --series-text: #111; }
 
 /* ----------------------------------------------------------- shell */
@@ -127,7 +127,7 @@ h3 { font-size: 1rem; }
 .btn.small { min-height: 36px; padding: .25rem .6rem; font-size: .85rem; }
 .btn[disabled], .btn[aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.era-2019 :focus-visible, .era-2012 :focus-visible { outline-color: #7fd8ff; }
+.mode-dark :focus-visible { outline-color: #7fd8ff; }
 
 .chip { display: inline-flex; align-items: center; gap: .25rem; padding: .08rem .45rem; border-radius: 999px; font-size: .72rem; font-weight: 800; letter-spacing: .02em; background: var(--surface-2); border: 1px solid var(--border); white-space: nowrap; }
 .chip.series { background: var(--series); color: var(--series-text); border-color: transparent; }
@@ -139,7 +139,7 @@ h3 { font-size: 1rem; }
 
 label.field { display: grid; gap: .2rem; font-size: .85rem; font-weight: 650; }
 input, select, textarea { min-height: 40px; padding: .35rem .5rem; border-radius: calc(var(--radius) / 2 + 2px); border: 1px solid var(--border); background: var(--surface-flat, var(--surface)); }
-.era-2012 input, .era-2012 select, .era-2019 input, .era-2019 select { background: #0d1014; }
+.mode-dark input, .mode-dark select, .mode-dark textarea { background: var(--input-bg, #0d1014); color: var(--text); }
 input[type='range'] { min-height: 32px; padding: 0; }
 input[type='checkbox'] { min-height: auto; width: 20px; height: 20px; }
 
@@ -198,7 +198,7 @@ details > summary { cursor: pointer; min-height: 40px; display: flex; align-item
 .tower tr.mine td { box-shadow: inset 3px 0 0 var(--highlight); }
 .tower .pos { font-weight: 900; width: 2.2em; text-align: center; }
 .towerscroll { max-height: 70vh; overflow: auto; }
-.numchip { display: inline-grid; place-items: center; min-width: 2.2em; height: 1.55em; padding: 0 .25em; border-radius: 4px; font-weight: 900; font-size: .82rem; font-family: var(--font-head); -webkit-text-stroke: .5px var(--numstroke, #000); paint-order: stroke fill; }
+.numchip { display: inline-grid; place-items: center; min-width: 2.2em; height: 1.55em; padding: 0 .25em; border-radius: 4px; font-weight: 900; font-size: .82rem; font-family: var(--numfont, Impact), Impact, var(--font-head); -webkit-text-stroke: .5px var(--numstroke, #000); paint-order: stroke fill; }
 .log { max-height: 260px; overflow: auto; font-size: .82rem; }
 .log li { padding: .2rem 0; border-bottom: 1px dashed var(--border); }
 .log .lap { font-weight: 800; margin-right: .35rem; }
@@ -242,3 +242,47 @@ textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; f
 /* Controls on the dark racecast panel keep readable text on every era theme. */
 .racecast .mapcard select { color: #111; background: #fff; }
 .racecast .mapcard .btn.ghost { color: var(--tower-text); border-color: currentColor; }
+
+/* Numbers gallery */
+.numgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: .5rem; }
+.numcell { display: grid; justify-items: center; gap: .2rem; padding: .5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: var(--text); cursor: pointer; min-height: 44px; }
+.numcell svg { max-width: 100%; height: auto; }
+
+/* ------------------------------------------------- light and dark modes */
+/* Each era keeps its character in both modes. 2012 and 2019 were designed dark;
+   their light versions are below. 2008, 2016 and 2026 get night versions. */
+.mode-light.era-2012, .mode-light .era-2012 {
+  --bg: #e3e6e9; --surface: linear-gradient(180deg, #f8f9fa 0%, #eceff1 100%); --surface-flat: #f3f5f6; --surface-2: #dce1e5; --text: #15181b; --muted: #4b545e; --border: #b5bec7;
+  --shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 3px rgba(0,0,0,.15); --link: #00639e; --accent: #0089c7;
+}
+.mode-light.era-2012 .card, .mode-light .era-2012.card { background-image: repeating-linear-gradient(90deg, rgba(0,0,0,.018) 0 2px, transparent 2px 4px), linear-gradient(180deg, #fafbfc, #eceff1); }
+.mode-light.era-2019, .mode-light .era-2019 {
+  --bg: #f1f2f5; --surface: #ffffff; --surface-2: #e7e9ee; --text: #0b0e13; --muted: #525c6c; --border: #d2d7df;
+  --shadow: 0 1px 2px rgba(0,0,0,.06); --link: #0a62bb; --accent: #d1124f; --highlight: #ff2d6f;
+}
+.mode-dark.era-2008, .mode-dark .era-2008 {
+  --bg: #15120d; --surface: #201b14; --surface-2: #2b251b; --text: #f3ead2; --muted: #bfb193; --border: #6b5d45;
+  --shadow: 4px 4px 0 #000; --link: #ff9a85; --input-bg: #120f0a;
+}
+.mode-dark.era-2016, .mode-dark .era-2016 {
+  --bg: #08111d; --surface: #0f1b2c; --surface-2: #17263c; --text: #e6edf6; --muted: #9db0c8; --border: #263a56;
+  --link: #7ab6ff; --input-bg: #0a1421;
+}
+.mode-dark.era-2026, .mode-dark .era-2026 {
+  --bg: #0b0e13; --surface: #141920; --surface-2: #1c222b; --text: #eef1f5; --muted: #98a2b0; --border: #29303b;
+  --shadow: 0 1px 3px rgba(0,0,0,.4); --link: #8ab4ff; --input-bg: #0f1318;
+}
+.mode-dark.era-2012, .mode-dark .era-2012 { --input-bg: #0d1014; }
+.mode-dark.era-2019, .mode-dark .era-2019 { --input-bg: #0a0d12; }
+/* Series accents tuned for contrast on dark grounds (dark text on bright paint). */
+.mode-dark.series-CUP { --series: #ff5a52; --series-text: #120404; }
+.mode-dark.series-OREILLY { --series: #34c47f; --series-text: #04140c; }
+.mode-dark.series-TRUCK { --series: #ff9d3a; --series-text: #150a00; }
+.mode-dark.series-ARCA { --series: #8197ff; --series-text: #070b24; }
+.mode-dark .chip { color: var(--text); }
+.mode-dark .muted { color: var(--muted); }
+.mode-dark .tbl tr.mine td { background: color-mix(in srgb, var(--series) 18%, transparent); }
+html.root-dark, html.root-dark body { background: #0b0e13; }
+.themebtn { color: inherit; border-color: currentColor; white-space: nowrap; }
+.startbar { display: flex; justify-content: flex-end; padding: .5rem .75rem 0; }
+.startbar .themebtn { color: var(--text); }

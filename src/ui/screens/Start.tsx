@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createCareer, Era, ERAS, formatLabel, importSave, Mode, orgIdFor, ruleProfile, SERIES, SeriesId, validateDataset } from '../../engine';
 import { deleteSave, listSaves, loadSave, putSave } from '../../storage/idb';
 import type { SaveMeta } from '../../engine/save';
-import { SERIES_SHORT, Tabs } from '../common';
+import { ConfirmButton, SERIES_SHORT, Tabs } from '../common';
 import { useStore } from '../store';
 
 const ERA_BLURB: Record<Era, string> = {
@@ -92,7 +92,7 @@ export function Start() {
                     <td className="small">{new Date(m.updatedAt).toLocaleString()}</td>
                     <td className="row">
                       <button className="btn small primary" onClick={async () => { const s = await loadSave(m.id); if (s) load(s); }}>Resume</button>
-                      <button className="btn small ghost" onClick={async () => { if (confirm(`Delete "${m.name}"?`)) { await deleteSave(m.id); setSaves(await listSaves()); } }}>Delete</button>
+                      <ConfirmButton label="Delete" question={`Delete "${m.name}"?`} onConfirm={async () => { await deleteSave(m.id); setSaves(await listSaves()); }} />
                     </td>
                   </tr>
                 ))}

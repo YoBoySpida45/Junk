@@ -14,7 +14,7 @@ import {
   salaryFor,
   scheduledDriver,
 } from '../../engine';
-import { DriverLink, money, NumChip, SERIES_SHORT, Tabs } from '../common';
+import { ConfirmButton, DriverLink, money, NumChip, SERIES_SHORT, Tabs } from '../common';
 import { StrategyForm } from './Race';
 import { GMOnly } from './Office';
 import { useStore } from '../store';
@@ -128,7 +128,7 @@ function ContractList() {
                           </>
                         ) : null}
                         {!expiring ? (
-                          <button className="btn small ghost" onClick={() => { if (!confirm(`Release ${d.name}?`)) return; let err: string | null = null; const m = mutate((st) => { err = releaseDriver(st, c.id); }); notify(m ?? err ?? `${d.name} released.`); }}>Release</button>
+                          <ConfirmButton label="Release" question={`Release ${d.name}?`} onConfirm={() => { let err: string | null = null; const m = mutate((st) => { err = releaseDriver(st, c.id); }); notify(m ?? err ?? `${d.name} released.`); }} />
                         ) : null}
                       </div>
                     ) : (

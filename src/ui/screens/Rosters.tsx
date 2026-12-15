@@ -14,7 +14,8 @@ import {
   SKILL_LABELS,
   TRACK_TYPES,
 } from '../../engine';
-import { CarViews } from '../CarSvg';
+import { CarSvg, CarViews } from '../CarSvg';
+import { NUMBER_STYLES } from '../numberStyle';
 import { Bar, BerLink, DriverLink, entriesFor, money, NumChip, numberArtKey, SERIES_SHORT, seriesName, SeriesTabs, sortBy, Tabs, TeamLink, useSort } from '../common';
 import { useStore } from '../store';
 
@@ -28,7 +29,7 @@ export function Rosters() {
 function RosterLists() {
   const { ds, state, ui, setUi, go } = useStore();
   const s = state!;
-  const [tab, setTab] = useState<'entries' | 'drivers' | 'fa'>('entries');
+  const [tab, setTab] = useState<'entries' | 'numbers' | 'drivers' | 'fa'>('entries');
   const ents = entriesFor(s, ui.series);
   return (
     <>
@@ -39,7 +40,7 @@ function RosterLists() {
         </div>
       </div>
       <SeriesTabs value={ui.series} onChange={(x) => setUi({ series: x })} />
-      <Tabs label="Roster view" value={tab} onChange={setTab} items={[{ id: 'entries', label: 'Entries' }, { id: 'drivers', label: 'Drivers' }, { id: 'fa', label: s.phase === 'offseason' ? 'Free agents' : 'Unsigned drivers' }]} />
+      <Tabs label="Roster view" value={tab} onChange={setTab} items={[{ id: 'entries', label: 'Entries' }, { id: 'numbers', label: 'Numbers' }, { id: 'drivers', label: 'Drivers' }, { id: 'fa', label: s.phase === 'offseason' ? 'Free agents' : 'Unsigned drivers' }]} />
       {tab === 'entries' ? (
         <section className="card">
           <div className="tblwrap">
@@ -60,6 +61,19 @@ function RosterLists() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </section>
+      ) : tab === 'numbers' ? (
+        <section className="card">
+          <h2>{NUMBER_STYLES[ui.series].name}</h2>
+          <p className="small muted">An original number style, generated for every {SERIES_SHORT[ui.series]} car (no external art). Cars with your own uploaded artwork show it instead. Select a car to open its team.</p>
+          <div className="numgrid">
+            {ents.map((e) => (
+              <button key={e.id} className="numcell" onClick={() => go('rosters', { teamId: e.orgId, driverId: null })} aria-label={`#${e.number} ${s.orgs[e.orgId]?.name ?? ''}`}>
+                <CarSvg number={e.number} livery={e.livery} series={e.series} view="left" art={s.numberArt[numberArtKey(s, e)] ?? null} width={200} />
+                <span className="small"><b>#{e.number}</b> {s.orgs[e.orgId]?.name}</span>
+              </button>
+            ))}
           </div>
         </section>
       ) : (
@@ -295,7 +309,7 @@ function EntryCard({ e }: { e: Entry }) {
   return (
     <section className="card">
       <h2>
-        <NumChip number={e.number} livery={e.livery} /> {seriesName(s, ds, e.series)} · {e.manufacturer}
+        <NumChip number={e.number} livery={e.livery} series={e.series} /> {seriesName(s, ds, e.series)} · {e.manufacturer}
       </h2>
       <CarViews number={e.number} livery={e.livery} series={e.series} art={art} />
       <div className="grid cols-2" style={{ marginTop: '.6rem' }}>
@@ -304,7 +318,7 @@ function EntryCard({ e }: { e: Entry }) {
           <div>Sponsors: {sponsors.length ? sponsors.map((sp) => `${sp.name} (${sp.slot}${sp.goal ? `, goal: ${goalText(sp)}` : ''})`).join('; ') : '—'} <span className="chip fict">fictional</span></div>
           <div><BerLink ber={e.ber} /></div>
           {e.historical ? <div className="tiny muted">CSV entry: {e.historical.season} {e.historical.team} #{e.historical.number}{e.historical.rotation ? ` · rotation ${e.historical.rotation}` : ''}</div> : null}
-          <div className="tiny muted">Paint uses generated team colors; the BER link is a reference label only — no external art is loaded.</div>
+          <div className="tiny muted">Number style: {art ? 'your uploaded artwork' : `${NUMBER_STYLES[e.series].name} (original, generated for every ${SERIES_SHORT[e.series]} car)`}. Paint uses generated team colors; the BER link is a reference only — no external art is loaded.</div>
         </div>
         {canEdit ? (
           <div className="stack">

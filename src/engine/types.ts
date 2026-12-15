@@ -117,6 +117,8 @@ export interface Driver {
   declineRate: number;
   peakAge: number;
   retirementAge: number;
+  /** The CSV's own retirement age when the simulator replaced a proxy value. */
+  csvRetirementAge?: number | null;
   retired: boolean;
   retiredYear: number | null;
   morale: number; // 0-100

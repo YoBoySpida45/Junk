@@ -1,3 +1,4 @@
+import { numberFont } from './numberStyle';
 import React, { useMemo, useState } from 'react';
 import {
   CareerState,
@@ -23,10 +24,11 @@ export function money(k: number) {
   return fmtMoney(k);
 }
 
-export function NumChip({ number, livery, title }: { number: string; livery?: Livery; title?: string }) {
+export function NumChip({ number, livery, title, series }: { number: string; livery?: Livery; title?: string; series?: SeriesId }) {
   const style: React.CSSProperties = livery
     ? { background: livery.primary, color: livery.numberFill, ['--numstroke' as string]: livery.numberStroke }
     : { background: '#333', color: '#fff' };
+  if (series) style.fontFamily = numberFont(series);
   return (
     <span className="numchip" style={style} title={title ?? `Car #${number}`} aria-label={`Car number ${number}`}>
       {number}
@@ -196,4 +198,17 @@ export function Empty({ children }: { children: React.ReactNode }) {
 export function playerEntries(state: CareerState): Entry[] {
   if (!state.playerOrgId) return [];
   return Object.values(state.entries).filter((e) => e.orgId === state.playerOrgId && e.active);
+}
+
+/** Two-step button: an in-page confirmation (browser dialogs are blocked in embeds). */
+export function ConfirmButton({ label, question, onConfirm, className = 'btn small ghost' }: { label: string; question: string; onConfirm: () => void | Promise<void>; className?: string }) {
+  const [ask, setAsk] = useState(false);
+  if (!ask) return <button className={className} onClick={() => setAsk(true)}>{label}</button>;
+  return (
+    <span className="confirmrow" role="group" aria-label={question}>
+      <span className="small">{question}</span>
+      <button className="btn small danger" autoFocus onClick={async () => { setAsk(false); await onConfirm(); }}>Yes</button>
+      <button className="btn small" onClick={() => setAsk(false)}>Cancel</button>
+    </span>
+  );
 }

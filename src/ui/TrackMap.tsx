@@ -165,7 +165,7 @@ export function TrackMap({ shape, cars, label, flag }: { shape: TrackShape; cars
           <g key={c.key} transform={`translate(${x.toFixed(1)},${y.toFixed(1)})`} opacity={c.pitting ? 0.55 : 1}>
             {c.highlight ? <circle r={11} fill="none" stroke="#ffd400" strokeWidth={2.5} /> : null}
             <rect x={-9} y={-6.5} width={18} height={13} rx={3} fill={c.fill} stroke="#000" strokeWidth={0.8} />
-            <text y={3.6} textAnchor="middle" fontSize={c.number.length > 2 ? 7.5 : 9.5} fontWeight={900} fontFamily="Impact, 'Arial Black', sans-serif" fill={c.text} stroke={c.stroke} strokeWidth={1.2} paintOrder="stroke fill">
+            <text y={3.6} textAnchor="middle" fontSize={c.number.length > 2 ? 7.5 : 9.5} fontWeight={900} style={{ fontFamily: "var(--numfont, Impact), Impact, 'Arial Black', sans-serif" }} fill={c.text} stroke={c.stroke} strokeWidth={1.2} paintOrder="stroke fill">
               {c.number}
             </text>
           </g>

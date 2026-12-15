@@ -2,7 +2,9 @@
 
 A local-first React and TypeScript stock car management and racing simulator. It covers four series (Cup, O'Reilly/Xfinity/Nationwide, Truck, ARCA), five starting years (2008, 2012, 2016, 2019, 2026), and multi-season careers. The product spec is in `docs/nascar_simulator_claude_spec.md`. The historical dataset is `data/nascar_simulator_2008_2012_2016_2019_2026.csv`.
 
-Everything runs in the browser: there is no server or account. Careers are stored in IndexedDB and can be exported and imported as JSON.
+Everything runs in the browser: there is no server or account. Careers are stored in IndexedDB and can be copied, downloaded, pasted or imported as JSON. Where the browser blocks storage (private windows, embedded pages), saves last for the visit and the Saves screen says so.
+
+The app has a light and a dark mode for every era theme and series. The theme button in the top bar cycles Auto → Light → Dark; Auto follows the host page's theme, then the system setting.
 
 ## Run it
 
@@ -13,7 +15,7 @@ npm install
 npm run dev          # development server at http://localhost:5173
 npm run build        # type check (tsc -b) + production build into dist/
 npm run preview      # serve the production build at http://localhost:4173
-npm test             # Vitest engine and acceptance suite (35 tests)
+npm test             # Vitest engine and acceptance suite (37 tests)
 npm run typecheck    # type check only
 ```
 
@@ -203,7 +205,13 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
   - Track order, dates and lap counts are approximations.
 - **Team equipment, budgets, staff and economy values are seeded** from team size, driver ratings and series. They are not historical financials.
 - **Sponsors are fictional companies.** Real sponsor names are not used.
-- **Car art is generated.** Paint schemes and number styling are generated per entry. Car-number reference links from the CSV are reference only. When a link is missing, the app says "No BER reference (unavailable)". You can upload your own number art per entry.
+- **Car art is generated.** Paint schemes are generated per entry, and every car gets an original number style for its series (Rosters → Numbers):
+  - Cup: forward-leaning condensed numerals with a double outline (Saira Extra Condensed)
+  - O'Reilly: tall block numerals with an offset shadow (Teko)
+  - Truck: heavy slab numerals with a 3D extrusion (Bungee)
+  - ARCA: retro racing numerals with a speed bar (Racing Sans One)
+
+  The fonts are SIL Open Font License families bundled from npm (`@fontsource/*`), so nothing loads from the web. No third-party number artwork is downloaded or bundled: the CSV's Big Evil Racing (BER) links stay reference-only links. You can upload your own number art per entry; it is stored only in your save.
 - **Some rules are kept for reference but never fire**, because the sim doesn't create those situations:
   - open exemption provisionals
   - post-race disqualifications
@@ -214,5 +222,5 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
 - **2016 has no stage racing**, per the rules rows. The 2016 O'Reilly Dash 4 Cash bonus is not simulated.
 - **ARCA points go to the starting driver and the entry**, and part-time entries are flagged.
 - **Drivers can run in several series.** Driver points follow each era's declaration rules, and owner points are always by entry.
-- **Retirement uses the CSV's retirement age as given.** For some young drivers the CSV gives a retirement-age proxy equal to their current age (`historical_last_regular_campaign_proxy`, e.g. Tyler Dippel at 19). They retire in the first offseason unless you change it in the editor. Likely retirements are shown to GMs before the offseason.
+- **Retirement ages.** The CSV value is used, with one correction. Under `historical_last_regular_campaign_proxy` the CSV gives the age of a driver's last full-time season in real life, which is usually a lost ride rather than a retirement (e.g. Tyler Dippel at 19). Where that proxy is under 38, the sim replaces it with a seeded estimate of 38–45, at least four seasons away. Rides are still lost through the simulated contract market. The driver page shows the CSV value next to the estimate. Announced retirements, deceased drivers and proxies of 38 or more keep the CSV value. Older saves are migrated once (save version 4). Retirement ages set in the editor are kept. Likely retirements are shown to GMs before the offseason.
 - **Rating changes over time are simulated** from the CSV's development and decline rates and potential. Ratings in other series are derived and labeled "derived".

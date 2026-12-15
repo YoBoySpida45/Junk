@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ERAS, SERIES, ruleProfile, validateDataset, parseCsv } from '../src/engine';
+import { ERAS, SERIES, createCareer, migrate, ruleProfile, validateDataset, parseCsv } from '../src/engine';
 import { loadDataset } from './helpers';
 
 describe('CSV import', () => {
@@ -41,5 +41,34 @@ describe('CSV import', () => {
 
   test('ARCA is a full-season championship in every era', () => {
     for (const e of ERAS) expect(ruleProfile(ds, e, 'ARCA').format).toBe('cumulative');
+  });
+});
+
+describe('retirement ages', () => {
+  test('young drivers on the last-campaign proxy get a modelled age; the CSV value stays visible', () => {
+    const s = createCareer(loadDataset(), { era: 2019, mode: 'watch', seed: 3 });
+    const d = Object.values(s.drivers).find((x) => x.name === 'Tyler Dippel')!;
+    expect(d.csvRetirementAge).toBe(19);
+    expect(d.retirementAge).toBeGreaterThanOrEqual(38);
+    expect(d.basis.retirement).toMatch(/replaces CSV historical_last_regular_campaign_proxy \(19\)/);
+    // Veterans whose proxy is a plausible career end keep the CSV value.
+    const kept = Object.values(s.drivers).filter((x) => x.basis.retirement === 'historical_last_regular_campaign_proxy');
+    expect(kept.length).toBeGreaterThan(0);
+    for (const x of kept) {
+      expect(x.retirementAge).toBeGreaterThanOrEqual(38);
+      expect(x.csvRetirementAge ?? null).toBeNull();
+    }
+  });
+
+  test('older saves are migrated to the modelled age once', () => {
+    const s: any = structuredClone(createCareer(loadDataset(), { era: 2019, mode: 'watch', seed: 3 }));
+    const d = Object.values<any>(s.drivers).find((x) => x.name === 'Tyler Dippel');
+    Object.assign(d, { retirementAge: 19, csvRetirementAge: undefined });
+    d.basis.retirement = 'historical_last_regular_campaign_proxy';
+    s.version = 3;
+    const m = migrate(s);
+    const md = m.drivers[d.id];
+    expect(md.retirementAge).toBeGreaterThanOrEqual(38);
+    expect(md.csvRetirementAge).toBe(19);
   });
 });

@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { Livery, luminance, NumberArt, SeriesId } from '../engine';
+import { NUMBER_STYLES } from './numberStyle';
 
 export type CarView = 'top' | 'left' | 'right';
 
@@ -13,15 +14,13 @@ interface Props {
   title?: string;
 }
 
-const NUM_FONT = "Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif";
-
 function panelColors(livery: Livery, art?: NumberArt | null) {
   if (!art || art.contrast === 'auto') return null;
   return art.contrast === 'light' ? '#ffffff' : '#111111';
 }
 
 /** Number panel: uploaded artwork (scaled/offset, clipped) or outlined text. */
-function NumberMark({ number, livery, art, cx, cy, w, h, clipId }: { number: string; livery: Livery; art?: NumberArt | null; cx: number; cy: number; w: number; h: number; clipId: string }) {
+function NumberMark({ number, livery, series, art, cx, cy, w, h, clipId }: { number: string; livery: Livery; series: SeriesId; art?: NumberArt | null; cx: number; cy: number; w: number; h: number; clipId: string }) {
   const panel = panelColors(livery, art);
   const x = cx - w / 2;
   const y = cy - h / 2;
@@ -46,29 +45,39 @@ function NumberMark({ number, livery, art, cx, cy, w, h, clipId }: { number: str
       </g>
     );
   }
+  return <GeneratedNumber number={number} livery={livery} series={series} cx={cx} cy={cy} w={w} h={h} />;
+}
+
+/** Original series number style drawn from layers: extrusion, shadow, outer and inner outline, fill. */
+export function GeneratedNumber({ number, livery, series, cx, cy, w, h, panel = true }: { number: string; livery: Livery; series: SeriesId; cx: number; cy: number; w: number; h: number; panel?: boolean }) {
+  const st = NUMBER_STYLES[series];
   const len = Math.max(1, number.length);
-  const fs = Math.min(h * 0.92, (w * 1.55) / len);
-  // Outlined number: stroke drawn under the fill for legibility on any paint.
-  const strokeW = Math.max(1.2, fs * 0.09);
+  const fs = Math.min(h * 0.96, (w * 0.86) / (len * st.charW));
+  const light = luminance(livery.primary) > 0.5;
+  const outerColor = light ? '#111111' : '#ffffff';
+  const innerColor = livery.numberStroke === livery.numberFill ? (light ? '#ffffff' : '#111111') : livery.numberStroke;
+  const deep = light ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.75)';
+  const y = st.dy * fs;
+  const common = { x: 0, y, textAnchor: 'middle' as const, fontFamily: st.font, fontWeight: st.weight, fontSize: fs, strokeLinejoin: 'round' as const };
+  const layers: React.ReactNode[] = [];
+  for (let k = st.extrude; k >= 1; k--) {
+    const d = (k * fs) / 40;
+    layers.push(<text key={`x${k}`} {...common} x={d} y={y + d} fill={deep} stroke={deep} strokeWidth={fs * st.inner * 2}>{number}</text>);
+  }
+  if (st.shadow) {
+    const d = fs * st.shadow;
+    layers.push(<text key="sh" {...common} x={d} y={y + d} fill={livery.accent} stroke={livery.accent} strokeWidth={fs * st.inner * 2}>{number}</text>);
+  }
+  if (st.outer) layers.push(<text key="o" {...common} fill={outerColor} stroke={outerColor} strokeWidth={fs * st.outer * 2}>{number}</text>);
+  layers.push(<text key="f" {...common} fill={livery.numberFill} stroke={innerColor} strokeWidth={fs * st.inner * 2} paintOrder="stroke fill">{number}</text>);
+  const barW = Math.min(w * 0.9, len * st.charW * fs * 1.05);
   return (
     <g>
-      <rect x={x} y={y} width={w} height={h} rx={h * 0.16} fill={luminance(livery.primary) > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.10)'} />
-      <text
-        x={cx}
-        y={cy + fs * 0.35}
-        textAnchor="middle"
-        fontFamily={NUM_FONT}
-        fontWeight={900}
-        fontSize={fs}
-        fill={livery.numberFill}
-        stroke={livery.numberStroke}
-        strokeWidth={strokeW}
-        strokeLinejoin="round"
-        paintOrder="stroke fill"
-        style={{ fontStretch: 'condensed' }}
-      >
-        {number}
-      </text>
+      {panel ? <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={h * 0.16} fill={light ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'} /> : null}
+      <g transform={`translate(${cx} ${cy}) skewX(${st.skew})`}>
+        {layers}
+        {st.underline ? <rect x={-barW / 2} y={y + fs * 0.1} width={barW} height={Math.max(1.2, fs * 0.08)} rx={fs * 0.04} fill={livery.accent} stroke={innerColor} strokeWidth={Math.max(0.6, fs * 0.02)} /> : null}
+      </g>
     </g>
   );
 }
@@ -110,7 +119,7 @@ export function CarSvg({ number, livery, series, view, art, width = 220, title }
         <rect x={50} y={8} width={10} height={214} fill={livery.accent} opacity={0.9} />
         <path d={truck ? 'M20 40 L90 40 L86 62 L24 62 Z' : 'M22 56 L88 56 L82 80 L28 80 Z'} fill="#1c2733" opacity={0.85} />
         <path d={truck ? 'M24 118 L86 118 L88 126 L22 126 Z' : 'M28 160 L82 160 L88 180 L22 180 Z'} fill="#1c2733" opacity={0.85} />
-        <NumberMark number={number} livery={livery} art={art} cx={55} cy={truck ? 90 : 120} w={66} h={truck ? 44 : 64} clipId={`${uid}t`} />
+        <NumberMark number={number} livery={livery} series={series} art={art} cx={55} cy={truck ? 90 : 120} w={66} h={truck ? 44 : 64} clipId={`${uid}t`} />
       </svg>
     );
   }
@@ -126,7 +135,7 @@ export function CarSvg({ number, livery, series, view, art, width = 220, title }
         <circle cx={190} cy={64} r={6} fill="#999" />
       </g>
       {/* Door number is drawn unmirrored so it reads correctly on both sides. */}
-      <NumberMark number={number} livery={livery} art={art} cx={truck ? 124 : 124} cy={truck ? 46 : 45} w={truck ? 62 : 66} h={truck ? 26 : 26} clipId={`${uid}s`} />
+      <NumberMark number={number} livery={livery} series={series} art={art} cx={truck ? 122 : 124} cy={truck ? 49 : 49} w={truck ? 76 : 84} h={truck ? 30 : 30} clipId={`${uid}s`} />
     </svg>
   );
 }

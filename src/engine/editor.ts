@@ -273,7 +273,10 @@ export function applyEdit(state: CareerState, ds: Dataset, cmd: EditCommand): Ed
       if (p.devRate !== undefined) d.devRate = p.devRate;
       if (p.declineRate !== undefined) d.declineRate = p.declineRate;
       if (p.peakAge !== undefined) d.peakAge = p.peakAge;
-      if (p.retirementAge !== undefined) d.retirementAge = p.retirementAge;
+      if (p.retirementAge !== undefined) {
+        d.retirementAge = p.retirementAge;
+        d.basis.retirement = 'set in editor';
+      }
       break;
     }
     case 'team': {

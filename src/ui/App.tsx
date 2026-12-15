@@ -16,6 +16,7 @@ import { Contracts } from './screens/Contracts';
 import { Sponsors } from './screens/Sponsors';
 import { RD } from './screens/RD';
 import { Saves } from './screens/Saves';
+import { ThemeButton, useTheme } from './theme';
 
 interface NavItem {
   id: Screen;
@@ -41,6 +42,7 @@ const MOBILE_MAIN: Screen[] = ['home', 'calendar', 'race', 'standings'];
 
 export function App() {
   const { state, ui, load, sim, cancelSim, toast } = useStore();
+  const { mode } = useTheme();
   const [boot, setBoot] = useState(true);
 
   // Resume the last played save at its exact race/offseason phase.
@@ -60,10 +62,21 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A new or loaded career opens at the top of its home screen.
+  useEffect(() => {
+    window.scrollTo?.({ top: 0 });
+  }, [state?.saveId]);
+
   const era = state?.startEra ?? 2026;
-  const cls = `app era-${era} series-${ui.series}`;
+  const cls = `app era-${era} series-${ui.series} mode-${mode}`;
   if (boot) return <div className={cls} style={{ placeItems: 'center' }}><p className="muted">Loading…</p></div>;
-  if (!state) return <div className={cls}><Start /></div>;
+  if (!state)
+    return (
+      <div className={cls}>
+        <div className="startbar"><ThemeButton /></div>
+        <Start />
+      </div>
+    );
   return (
     <div className={cls}>
       <Shell />
@@ -119,6 +132,7 @@ function Shell() {
           ))}
         </div>
         <span className="spacer" />
+        <ThemeButton />
         <button className="btn small ghost" style={{ color: 'inherit' }} onClick={saveNow}>
           Save
         </button>

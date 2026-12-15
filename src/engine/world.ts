@@ -5,7 +5,7 @@ import { Dataset, DriverRow, EntryRow } from './dataset';
 import { ECON, salaryFor } from './econ';
 import { fictionalName, fictionalSponsor, liveryFor, slug } from './identity';
 import { completeSeriesSkills, ovr, SERIES_OFFSET, skillsForOvr } from './ratings';
-import { Rng, clamp, deriveSeed } from './rng';
+import { Rng, clamp, deriveSeed, hashString } from './rng';
 import { ruleProfile } from './rules';
 import { CareerState, Competitor, Ledger, SAVE_VERSION } from './state';
 import {
@@ -135,6 +135,23 @@ function seriesRank(s: SeriesId) {
   return SERIES.indexOf(s);
 }
 
+/**
+ * The CSV's `historical_last_regular_campaign_proxy` retirement age is the age at
+ * the driver's last full-time season in real life — usually a lost ride, not a
+ * retirement. In a career that can diverge from history it would retire drivers in
+ * their twenties at the first offseason, so proxies under 38 are replaced with a
+ * seeded career-length estimate (38–45, at least four seasons away). Rides are
+ * still lost through the simulated contract and free-agency market. Real
+ * retirements (announced, deceased) and older proxies keep the CSV value.
+ */
+export const RETIREMENT_PROXY = 'historical_last_regular_campaign_proxy';
+export function modelRetirement(driverId: string, age: number, peakAge: number, csvAge: number | null, basis: string | null): { age: number; basis: string; replaced: boolean } {
+  if (csvAge !== null && !(basis === RETIREMENT_PROXY && csvAge < 38)) return { age: csvAge, basis: basis ?? 'unknown', replaced: false };
+  const rng = new Rng(hashString(`retire|${driverId}`));
+  const est = Math.max(age + 4, peakAge + 6, rng.int(38, 45));
+  return { age: est, basis: csvAge === null ? 'estimated (no CSV value)' : `estimated: replaces CSV ${RETIREMENT_PROXY} (${csvAge})`, replaced: csvAge !== null };
+}
+
 function driverFromRows(rows: DriverRow[], era: Era): Driver {
   // Primary row: most starts, then higher tier.
   const sorted = [...rows].sort((a, b) => (b.starts ?? 0) - (a.starts ?? 0) || seriesRank(a.series) - seriesRank(b.series));
@@ -148,6 +165,8 @@ function driverFromRows(rows: DriverRow[], era: Era): Driver {
   const declaredRow = rows.find((r) => r.pointsEligible && NATIONAL.includes(r.series));
   const declared = declaredRow?.series ?? home;
   const anyEligible = rows.some((r) => r.pointsEligible !== false);
+  const peakAge = p.peakAge ?? 31;
+  const ret = modelRetirement(p.driverId, age, peakAge, p.retirementAge, p.retirementBasis);
   return {
     id: p.driverId,
     name: p.name,
@@ -163,14 +182,15 @@ function driverFromRows(rows: DriverRow[], era: Era): Driver {
     potential: p.potential ?? p.overall ?? ovr(p.skills),
     devRate: p.devRate ?? 1.2,
     declineRate: p.declineRate ?? 0.6,
-    peakAge: p.peakAge ?? 31,
-    retirementAge: p.retirementAge ?? 42,
+    peakAge,
+    retirementAge: ret.age,
+    csvRetirementAge: ret.replaced ? p.retirementAge : null,
     retired: false,
     retiredYear: null,
     morale: 65,
     experience: p.careerStartsBefore ?? 0,
     trackSamples: { short: p.shortTrackStarts ?? 0, superspeedway: p.superspeedwayStarts ?? 0, road: p.roadStarts ?? 0 },
-    basis: { age: p.ageBasis ?? 'unknown', peak: p.peakBasis ?? 'unknown', retirement: p.retirementBasis ?? 'unknown', rating: p.ratingBasis ?? 'unknown' },
+    basis: { age: p.ageBasis ?? 'unknown', peak: p.peakBasis ?? 'unknown', retirement: ret.basis, rating: p.ratingBasis ?? 'unknown' },
     ber: p.ber,
     careerLines: [],
     ratingLog: [],

@@ -212,7 +212,7 @@ function SeasonHome() {
                   <li key={ev.id} className="row">
                     <span className="chip">{SERIES_SHORT[ev.series]}</span>
                     <a href="#" onClick={(x) => { x.preventDefault(); go('race', { eventId: ev.id, series: ev.series }); }}>{ev.name}</a>
-                    <span className="small">— <NumChip number={w.number} livery={e?.livery} /> {s.drivers[w.driverId]?.name}</span>
+                    <span className="small">— <NumChip number={w.number} livery={e?.livery} series={ev.series} /> {s.drivers[w.driverId]?.name}</span>
                     {r.influence.length ? <span className="chip warn" title={r.influence.join(' ')}>edited</span> : null}
                   </li>
                 );

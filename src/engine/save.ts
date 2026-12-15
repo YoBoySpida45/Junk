@@ -1,5 +1,6 @@
 // Save format, versioned migrations and JSON export/import (PC <-> mobile).
 import { CareerState, SAVE_VERSION } from './state';
+import { modelRetirement, RETIREMENT_PROXY } from './world';
 
 export interface SaveMeta {
   id: string;
@@ -61,7 +62,20 @@ const v2to3: Migration = (s) => {
   return s;
 };
 
-const MIGRATIONS: Record<number, Migration> = { 1: v1to2, 2: v2to3 };
+/** v3 -> v4: young drivers on the CSV's last-campaign retirement proxy get a modelled retirement age. */
+const v3to4: Migration = (s) => {
+  for (const d of Object.values<any>(s.drivers ?? {})) {
+    if (d.retired || d.basis?.retirement !== RETIREMENT_PROXY || d.retirementAge >= 38) continue;
+    const r = modelRetirement(d.id, d.age, d.peakAge ?? 31, d.retirementAge, RETIREMENT_PROXY);
+    d.csvRetirementAge = d.retirementAge;
+    d.retirementAge = r.age;
+    d.basis.retirement = r.basis;
+  }
+  s.version = 4;
+  return s;
+};
+
+const MIGRATIONS: Record<number, Migration> = { 1: v1to2, 2: v2to3, 3: v3to4 };
 
 export function migrate(raw: any): CareerState {
   if (!raw || typeof raw !== 'object') throw new Error('Not a save file.');

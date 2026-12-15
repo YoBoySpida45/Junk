@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { Livery, luminance, NumberArt, SeriesId } from '../engine';
 import { NUMBER_STYLES } from './numberStyle';
+import type { BerArt } from './berArt';
 
 export type CarView = 'top' | 'left' | 'right';
 
@@ -10,6 +11,8 @@ interface Props {
   series: SeriesId;
   view: CarView;
   art?: NumberArt | null;
+  /** BIG EVIL Racing number kit for this car, when one matches. */
+  ber?: BerArt | null;
   width?: number;
   title?: string;
 }
@@ -20,7 +23,7 @@ function panelColors(livery: Livery, art?: NumberArt | null) {
 }
 
 /** Number panel: uploaded artwork (scaled/offset, clipped) or outlined text. */
-function NumberMark({ number, livery, series, art, cx, cy, w, h, clipId }: { number: string; livery: Livery; series: SeriesId; art?: NumberArt | null; cx: number; cy: number; w: number; h: number; clipId: string }) {
+function NumberMark({ number, livery, series, art, ber, cx, cy, w, h, clipId }: { number: string; livery: Livery; series: SeriesId; art?: NumberArt | null; ber?: BerArt | null; cx: number; cy: number; w: number; h: number; clipId: string }) {
   const panel = panelColors(livery, art);
   const x = cx - w / 2;
   const y = cy - h / 2;
@@ -44,6 +47,13 @@ function NumberMark({ number, livery, series, art, cx, cy, w, h, clipId }: { num
         />
       </g>
     );
+  }
+  if (ber) {
+    // Kit artwork keeps its own proportions, fitted inside the number area.
+    const k = Math.min((w * 1.02) / ber.w, (h * 1.02) / ber.h);
+    const iw = ber.w * k;
+    const ih = ber.h * k;
+    return <image href={ber.href} x={cx - iw / 2} y={cy - ih / 2} width={iw} height={ih} preserveAspectRatio="xMidYMid meet" />;
   }
   return <GeneratedNumber number={number} livery={livery} series={series} cx={cx} cy={cy} w={w} h={h} />;
 }
@@ -106,7 +116,7 @@ function SideBody({ livery, truck }: { livery: Livery; truck: boolean }) {
   );
 }
 
-export function CarSvg({ number, livery, series, view, art, width = 220, title }: Props) {
+export function CarSvg({ number, livery, series, view, art, ber, width = 220, title }: Props) {
   const uid = useId().replace(/:/g, '');
   const truck = series === 'TRUCK';
   const label = title ?? `#${number} ${truck ? 'truck' : 'car'}, ${view === 'top' ? 'roof' : view === 'left' ? 'left door' : 'right door'} view`;
@@ -119,7 +129,7 @@ export function CarSvg({ number, livery, series, view, art, width = 220, title }
         <rect x={50} y={8} width={10} height={214} fill={livery.accent} opacity={0.9} />
         <path d={truck ? 'M20 40 L90 40 L86 62 L24 62 Z' : 'M22 56 L88 56 L82 80 L28 80 Z'} fill="#1c2733" opacity={0.85} />
         <path d={truck ? 'M24 118 L86 118 L88 126 L22 126 Z' : 'M28 160 L82 160 L88 180 L22 180 Z'} fill="#1c2733" opacity={0.85} />
-        <NumberMark number={number} livery={livery} series={series} art={art} cx={55} cy={truck ? 90 : 120} w={66} h={truck ? 44 : 64} clipId={`${uid}t`} />
+        <NumberMark number={number} livery={livery} series={series} art={art} ber={ber} cx={55} cy={truck ? 90 : 120} w={66} h={truck ? 44 : 64} clipId={`${uid}t`} />
       </svg>
     );
   }
@@ -135,24 +145,24 @@ export function CarSvg({ number, livery, series, view, art, width = 220, title }
         <circle cx={190} cy={64} r={6} fill="#999" />
       </g>
       {/* Door number is drawn unmirrored so it reads correctly on both sides. */}
-      <NumberMark number={number} livery={livery} series={series} art={art} cx={truck ? 122 : 124} cy={truck ? 49 : 49} w={truck ? 76 : 84} h={truck ? 30 : 30} clipId={`${uid}s`} />
+      <NumberMark number={number} livery={livery} series={series} art={art} ber={ber} cx={truck ? 122 : 124} cy={truck ? 49 : 49} w={truck ? 76 : 84} h={truck ? 30 : 30} clipId={`${uid}s`} />
     </svg>
   );
 }
 
-export function CarViews({ number, livery, series, art }: { number: string; livery: Livery; series: SeriesId; art?: NumberArt | null }) {
+export function CarViews({ number, livery, series, art, ber }: { number: string; livery: Livery; series: SeriesId; art?: NumberArt | null; ber?: BerArt | null }) {
   return (
     <div className="carviews">
       <figure>
-        <CarSvg number={number} livery={livery} series={series} view="left" art={art} width={220} />
+        <CarSvg number={number} livery={livery} series={series} view="left" art={art} ber={ber} width={220} />
         <figcaption>Left door</figcaption>
       </figure>
       <figure>
-        <CarSvg number={number} livery={livery} series={series} view="top" art={art} width={150} />
+        <CarSvg number={number} livery={livery} series={series} view="top" art={art} ber={ber} width={150} />
         <figcaption>Roof</figcaption>
       </figure>
       <figure>
-        <CarSvg number={number} livery={livery} series={series} view="right" art={art} width={220} />
+        <CarSvg number={number} livery={livery} series={series} view="right" art={art} ber={ber} width={220} />
         <figcaption>Right door</figcaption>
       </figure>
     </div>

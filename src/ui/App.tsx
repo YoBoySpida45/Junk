@@ -75,6 +75,11 @@ export function App() {
       <div className={cls}>
         <div className="startbar"><ThemeButton /></div>
         <Start />
+        {toast ? (
+          <div className="toast" role="status" aria-live="polite">
+            {toast}
+          </div>
+        ) : null}
       </div>
     );
   return (

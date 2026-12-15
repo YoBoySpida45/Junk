@@ -286,3 +286,5 @@ html.root-dark, html.root-dark body { background: #0b0e13; }
 .themebtn { color: inherit; border-color: currentColor; white-space: nowrap; }
 .startbar { display: flex; justify-content: flex-end; padding: .5rem .75rem 0; }
 .startbar .themebtn { color: var(--text); }
+.btn[aria-pressed='true'] { background: var(--series); color: var(--series-text); border-color: transparent; }
+.numcell .tiny { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

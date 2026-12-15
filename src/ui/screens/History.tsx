@@ -1,3 +1,4 @@
+import { BER_COUNT, BER_LICENSE_URL } from '../berArt';
 import React, { useMemo, useState } from 'react';
 import { CALENDAR_FIXTURE, ERAS, SERIES, validateDataset } from '../../engine';
 import { DriverLink, SERIES_SHORT, seriesName, Tabs } from '../common';
@@ -183,8 +184,17 @@ function DataDetails() {
         <ul className="small">
           <li>{fictional} active fictional drivers (AUTO_GENERATE / FILL_ENTRY seats, prospects). Each is labeled in rosters.</li>
           <li>Sponsors are fictional companies. Team budgets, cash, equipment and operations levels are seeded simulation settings.</li>
-          <li>Paint schemes are generated colors; BER links are reference labels only.</li>
+          <li>Paint schemes are generated colors.</li>
         </ul>
+      </section>
+      <section className="card">
+        <h2>Number art credits</h2>
+        <p className="small">
+          Car numbers for {BER_COUNT} CSV-linked kits are by{' '}
+          <a href="https://bigevilracing.com/" target="_blank" rel="noreferrer noopener">BIG EVIL Racing + Designs</a> (Chad Mikosz and contributors), licensed under{' '}
+          <a href={BER_LICENSE_URL} target="_blank" rel="noreferrer noopener">Creative Commons Attribution-NonCommercial-NoDerivs 3.0</a>. Each kit&apos;s number layers are shown as drawn; the kit&apos;s preview background and watermark layers are not shown. This simulator is free and non-commercial.
+        </p>
+        <p className="small muted">Cars without a matching kit, or renumbered in the editor, use the simulator&apos;s original number styles (Rosters → Numbers can switch every car to them).</p>
       </section>
       <section className="card">
         <h2>Incomplete records ({s.startEra})</h2>

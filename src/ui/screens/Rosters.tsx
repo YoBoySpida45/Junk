@@ -16,6 +16,7 @@ import {
 } from '../../engine';
 import { CarSvg, CarViews } from '../CarSvg';
 import { NUMBER_STYLES } from '../numberStyle';
+import { BER_COUNT, BER_CREDIT, BER_LICENSE_URL, berArtFor, setNumberArtPref, useNumberArtPref } from '../berArt';
 import { Bar, BerLink, DriverLink, entriesFor, money, NumChip, numberArtKey, SERIES_SHORT, seriesName, SeriesTabs, sortBy, Tabs, TeamLink, useSort } from '../common';
 import { useStore } from '../store';
 
@@ -64,18 +65,7 @@ function RosterLists() {
           </div>
         </section>
       ) : tab === 'numbers' ? (
-        <section className="card">
-          <h2>{NUMBER_STYLES[ui.series].name}</h2>
-          <p className="small muted">An original number style, generated for every {SERIES_SHORT[ui.series]} car (no external art). Cars with your own uploaded artwork show it instead. Select a car to open its team.</p>
-          <div className="numgrid">
-            {ents.map((e) => (
-              <button key={e.id} className="numcell" onClick={() => go('rosters', { teamId: e.orgId, driverId: null })} aria-label={`#${e.number} ${s.orgs[e.orgId]?.name ?? ''}`}>
-                <CarSvg number={e.number} livery={e.livery} series={e.series} view="left" art={s.numberArt[numberArtKey(s, e)] ?? null} width={200} />
-                <span className="small"><b>#{e.number}</b> {s.orgs[e.orgId]?.name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <NumbersGallery entries={ents} />
       ) : (
         <DriverTable drivers={tab === 'drivers' ? driversIn(s, ui.series) : freeAgents(s).filter((d) => d.homeSeries === ui.series)} series={ui.series} />
       )}
@@ -280,6 +270,50 @@ function TeamPage({ id }: { id: string }) {
   );
 }
 
+function BerCredit() {
+  return (
+    <p className="tiny muted">
+      {BER_CREDIT.replace(', CC BY-NC-ND 3.0', '')} ·{' '}
+      <a href={BER_LICENSE_URL} target="_blank" rel="noreferrer noopener">CC BY-NC-ND 3.0</a>. Number layers from each kit are shown unmodified; the kits&apos; preview backgrounds and watermarks are not shown.
+    </p>
+  );
+}
+
+function NumbersGallery({ entries }: { entries: Entry[] }) {
+  const { state, ui, go } = useStore();
+  const s = state!;
+  const pref = useNumberArtPref();
+  const withKit = entries.filter((e) => berArtFor(e)).length;
+  return (
+    <section className="card">
+      <h2>Car numbers</h2>
+      <div className="row" role="group" aria-label="Number art">
+        <button className="btn small" aria-pressed={pref === 'ber'} onClick={() => setNumberArtPref('ber')}>BIG EVIL Racing numbers</button>
+        <button className="btn small" aria-pressed={pref === 'generated'} onClick={() => setNumberArtPref('generated')}>Original styles</button>
+      </div>
+      <p className="small muted">
+        {pref === 'ber'
+          ? `${withKit} of ${entries.length} ${SERIES_SHORT[ui.series]} cars use the BIG EVIL Racing number kit linked in the CSV (${BER_COUNT} kits bundled). The rest use the original ${NUMBER_STYLES[ui.series].name} style.`
+          : `Every ${SERIES_SHORT[ui.series]} car uses the original ${NUMBER_STYLES[ui.series].name} style.`}{' '}
+        Your own uploaded artwork always wins. Select a car to open its team.
+      </p>
+      <div className="numgrid">
+        {entries.map((e) => {
+          const ber = pref === 'ber' ? berArtFor(e) : null;
+          return (
+            <button key={e.id} className="numcell" onClick={() => go('rosters', { teamId: e.orgId, driverId: null })} aria-label={`#${e.number} ${s.orgs[e.orgId]?.name ?? ''}`}>
+              <CarSvg number={e.number} livery={e.livery} series={e.series} view="left" art={s.numberArt[numberArtKey(s, e)] ?? null} ber={ber} width={200} />
+              <span className="small"><b>#{e.number}</b> {s.orgs[e.orgId]?.name}</span>
+              <span className="tiny muted">{ber ? ber.title : 'Original style'}</span>
+            </button>
+          );
+        })}
+      </div>
+      {pref === 'ber' ? <BerCredit /> : null}
+    </section>
+  );
+}
+
 function EntryCard({ e }: { e: Entry }) {
   const { ds, state, atomic, notify } = useStore();
   const s = state!;
@@ -287,6 +321,7 @@ function EntryCard({ e }: { e: Entry }) {
   const saved = s.numberArt[key] ?? null;
   const [draft, setDraft] = useState<NumberArt | null>(null);
   const art = draft ?? saved;
+  const ber = useNumberArtPref() === 'ber' ? berArtFor(e) : null;
   const canEdit = s.mode === 'watch' || s.playerOrgId === e.orgId;
   const sponsors = activeSponsors(s, e.id);
   const onFile = (f: File) => {
@@ -311,14 +346,15 @@ function EntryCard({ e }: { e: Entry }) {
       <h2>
         <NumChip number={e.number} livery={e.livery} series={e.series} /> {seriesName(s, ds, e.series)} · {e.manufacturer}
       </h2>
-      <CarViews number={e.number} livery={e.livery} series={e.series} art={art} />
+      <CarViews number={e.number} livery={e.livery} series={e.series} art={art} ber={ber} />
       <div className="grid cols-2" style={{ marginTop: '.6rem' }}>
         <div className="small stack">
           <div>Driver: <DriverLink id={e.driverId} />{e.guests.length ? <> · guests: {e.guests.map((g) => s.drivers[g.driverId]?.name).join(', ')}</> : null}</div>
           <div>Sponsors: {sponsors.length ? sponsors.map((sp) => `${sp.name} (${sp.slot}${sp.goal ? `, goal: ${goalText(sp)}` : ''})`).join('; ') : '—'} <span className="chip fict">fictional</span></div>
           <div><BerLink ber={e.ber} /></div>
           {e.historical ? <div className="tiny muted">CSV entry: {e.historical.season} {e.historical.team} #{e.historical.number}{e.historical.rotation ? ` · rotation ${e.historical.rotation}` : ''}</div> : null}
-          <div className="tiny muted">Number style: {art ? 'your uploaded artwork' : `${NUMBER_STYLES[e.series].name} (original, generated for every ${SERIES_SHORT[e.series]} car)`}. Paint uses generated team colors; the BER link is a reference only — no external art is loaded.</div>
+          <div className="tiny muted">Number: {art ? 'your uploaded artwork' : ber ? `BIG EVIL Racing kit “${ber.title}”` : `${NUMBER_STYLES[e.series].name} (original style)`}. Paint uses generated team colors.</div>
+          {ber && !art ? <BerCredit /> : null}
         </div>
         {canEdit ? (
           <div className="stack">

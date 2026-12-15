@@ -1,0 +1,70 @@
+// Number art from BIG EVIL Racing + Designs (bigevilracing.com), licensed
+// CC BY-NC-ND 3.0. Each car whose CSV entry links a BER number kit shows that
+// kit's number layers, rendered unmodified to a transparent image (the kit's
+// preview background and watermark layers are not shown). Cars without a kit,
+// or renumbered away from it, use the original generated style.
+import { useEffect, useState } from 'react';
+import type { Entry } from '../engine';
+import manifest from '../data/ber-numbers.json';
+
+export interface BerArt {
+  id: string;
+  href: string;
+  w: number;
+  h: number;
+  title: string;
+  url: string;
+}
+
+const M = manifest as Record<string, { w: number; h: number; title: string; url: string }>;
+export const BER_COUNT = Object.keys(M).length;
+export const BER_CREDIT = 'Number art: BIG EVIL Racing + Designs (bigevilracing.com), CC BY-NC-ND 3.0';
+export const BER_LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-nd/3.0/';
+
+export function berIdFromUrl(url: string | null | undefined): string | null {
+  const m = url ? /\/viewdownload\/[^/]+\/(\d+)-/.exec(url) : null;
+  return m ? m[1] : null;
+}
+
+/** The kit's number must still be the car's number (editor renumbers fall back). */
+export function berArtFor(e: Pick<Entry, 'number' | 'ber' | 'historical'>): BerArt | null {
+  const id = berIdFromUrl(e.ber?.url);
+  const rec = id ? M[id] : undefined;
+  if (!id || !rec) return null;
+  // Only single-number kits ("#5 Hendrick Motorsports - 2021"); digit sets and
+  // team packs without a number in the title use the generated style.
+  const kitNumber = /#\s*([0-9]{1,3})\b/.exec(rec.title)?.[1] ?? null;
+  if (kitNumber !== e.number) return null;
+  return { id, href: `./ber/${id}.webp`, w: rec.w, h: rec.h, title: rec.title, url: rec.url };
+}
+
+// Viewer preference: BER kits where available, or the original styles everywhere.
+type Pref = 'ber' | 'generated';
+const KEY = 'scss-number-art';
+const listeners = new Set<(p: Pref) => void>();
+let current: Pref = (() => {
+  try {
+    return localStorage.getItem(KEY) === 'generated' ? 'generated' : 'ber';
+  } catch {
+    return 'ber';
+  }
+})();
+export function setNumberArtPref(p: Pref) {
+  current = p;
+  try {
+    localStorage.setItem(KEY, p);
+  } catch {
+    /* storage unavailable: keep for this visit */
+  }
+  listeners.forEach((f) => f(p));
+}
+export function useNumberArtPref(): Pref {
+  const [p, setP] = useState(current);
+  useEffect(() => {
+    listeners.add(setP);
+    return () => {
+      listeners.delete(setP);
+    };
+  }, []);
+  return p;
+}

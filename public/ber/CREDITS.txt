@@ -1,0 +1,15 @@
+Car number artwork in this folder
+
+Source: BIG EVIL Racing + Designs, https://bigevilracing.com/
+Authors: Chad Mikosz and the BIG EVIL Racing contributors credited on each kit's page.
+License: Creative Commons Attribution-NonCommercial-NoDerivs 3.0 Unported
+         https://creativecommons.org/licenses/by-nc-nd/3.0/
+
+Each <id>.webp is the number from the BIG EVIL Racing download with that id
+(https://bigevilracing.com/index.php/downloads/viewdownload/<category>/<id>-...),
+as linked in this project's CSV (ber_asset_url). The kit's number layers are
+rendered as drawn onto a transparent background and scaled down; the kit's
+preview background and watermark layers are not shown. src/data/ber-numbers.json
+lists every file with its kit title and page.
+
+Used in a free, non-commercial stock car simulator.

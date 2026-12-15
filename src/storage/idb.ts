@@ -38,7 +38,7 @@ let memoryOnly: boolean | null = null;
 async function backend(): Promise<'idb' | 'mem'> {
   if (memoryOnly === null) {
     try {
-      await Promise.race([open(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))]);
+      await Promise.race([open(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 1500))]);
       memoryOnly = false;
     } catch {
       memoryOnly = true;
@@ -70,6 +70,23 @@ function idbTx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStor
 type Op = { put?: [any, string?]; get?: string; del?: string; all?: true; bySave?: string };
 async function tx<T>(store: 'saves' | 'checkpoints' | 'kv', op: Op): Promise<T> {
   if ((await backend()) === 'idb') {
+    try {
+      return await Promise.race([
+        idbOp<T>(store, op),
+        new Promise<T>((_, rej) => setTimeout(() => rej(new Error('storage timed out')), 3000)),
+      ]);
+    } catch (e) {
+      // Storage that opens but then fails or never answers (some embedded or
+      // private browsers) must never block the game: keep going in memory.
+      console.warn('Browser storage unavailable, keeping saves in memory for this visit.', e);
+      memoryOnly = true;
+    }
+  }
+  return memOp<T>(store, op);
+}
+
+function idbOp<T>(store: 'saves' | 'checkpoints' | 'kv', op: Op): Promise<T> {
+  {
     const mode: IDBTransactionMode = op.put || op.del ? 'readwrite' : 'readonly';
     return idbTx<T>(store, mode, (s) => {
       if (op.put) return (op.put[1] !== undefined ? s.put(op.put[0], op.put[1]) : s.put(op.put[0])) as unknown as IDBRequest<T>;
@@ -79,6 +96,9 @@ async function tx<T>(store: 'saves' | 'checkpoints' | 'kv', op: Op): Promise<T> 
       return s.getAll() as unknown as IDBRequest<T>;
     });
   }
+}
+
+function memOp<T>(store: 'saves' | 'checkpoints' | 'kv', op: Op): T {
   const m = mem[store];
   if (op.put) {
     const v = structuredClone(op.put[0]);

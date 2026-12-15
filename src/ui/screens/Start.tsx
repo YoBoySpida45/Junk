@@ -47,21 +47,24 @@ export function Start() {
     }
     setBusy(true);
     await new Promise((r) => setTimeout(r, 0));
+    let s;
     try {
-      const s = createCareer(ds, { era, mode, seed, name: name.trim() || `${era} ${mode === 'gm' ? 'GM' : 'Watch'} career`, playerOrgId: mode === 'gm' ? org : null });
-      await putSave(s, 'manual');
-      load(s);
+      s = createCareer(ds, { era, mode, seed, name: name.trim() || `${era} ${mode === 'gm' ? 'GM' : 'Watch'} career`, playerOrgId: mode === 'gm' ? org : null });
     } catch (e) {
-      notify((e as Error).message);
+      setBusy(false);
+      notify(`Could not build the career: ${(e as Error).message}`);
+      return;
     }
-    setBusy(false);
+    // Open the career first; saving runs after and can never hold up the start.
+    load(s);
+    putSave(s, 'manual').catch((e) => console.warn('initial save failed', e));
   };
 
   const importFile = async (f: File) => {
     try {
       const s = importSave(await f.text());
-      await putSave(s, 'manual');
       load(s);
+      putSave(s, 'manual').catch((e) => console.warn('save failed', e));
     } catch (e) {
       notify(`Import failed: ${(e as Error).message}`);
     }

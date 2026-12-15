@@ -11,6 +11,11 @@ import '@fontsource/bungee/latin-400.css';
 import '@fontsource/racing-sans-one/latin-400.css';
 import './styles.css';
 
+// Older browsers (Safari before 15.4) lack structuredClone; career state is plain JSON data.
+if (typeof globalThis.structuredClone !== 'function') {
+  (globalThis as { structuredClone: <T>(v: T) => T }).structuredClone = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+}
+
 // The historical dataset ships with the app and is parsed once at startup.
 const ds = buildDataset(csvText);
 

@@ -2,7 +2,7 @@
 
 A local-first React and TypeScript stock car management and racing simulator. It covers four series (Cup, O'Reilly/Xfinity/Nationwide, Truck, ARCA), five starting years (2008, 2012, 2016, 2019, 2026), and multi-season careers. The product spec is in `docs/nascar_simulator_claude_spec.md`. The historical dataset is `data/nascar_simulator_2008_2012_2016_2019_2026.csv`.
 
-Everything runs in the browser: there is no server or account. Careers are stored in IndexedDB and can be copied, downloaded, pasted or imported as JSON. Where the browser blocks storage (private windows, embedded pages), saves last for the visit and the Saves screen says so.
+Everything runs in the browser: there is no server or account. Careers are stored in IndexedDB and can be copied, downloaded, pasted or imported as JSON. Storage never blocks play: a career opens first and saves after. Where the browser blocks or fails storage (private windows, embedded pages, storage limits), saves last for the visit and the Saves screen says so.
 
 The app has a light and a dark mode for every era theme and series. The theme button in the top bar cycles Auto → Light → Dark; Auto follows the host page's theme, then the system setting.
 
@@ -205,13 +205,20 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
   - Track order, dates and lap counts are approximations.
 - **Team equipment, budgets, staff and economy values are seeded** from team size, driver ratings and series. They are not historical financials.
 - **Sponsors are fictional companies.** Real sponsor names are not used.
-- **Car art is generated.** Paint schemes are generated per entry, and every car gets an original number style for its series (Rosters → Numbers):
+- **Car numbers.** Cars whose CSV entry links a BIG EVIL Racing number kit (`ber_asset_url`) show that kit's number:
+  - Number art is by [BIG EVIL Racing + Designs](https://bigevilracing.com/) (Chad Mikosz and contributors), licensed [CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/).
+  - Each kit's number layers are rendered as drawn. The kit's preview background and watermark layers are hidden.
+  - The images are in `public/ber/`, listed in `src/data/ber-numbers.json`. `scripts/ber-numbers/` rebuilds them.
+  - Credits appear in Rosters → Numbers, on each car's card and in History → Data details.
+  - Some CSV matches are the same team and number from another season or series (the match type is shown).
+
+  A car falls back to the simulator's original number style for its series when it has no kit, when a kit could not be rendered, or when it is renumbered in the editor. Rosters → Numbers can also switch every car to the original styles:
   - Cup: forward-leaning condensed numerals with a double outline (Saira Extra Condensed)
   - O'Reilly: tall block numerals with an offset shadow (Teko)
   - Truck: heavy slab numerals with a 3D extrusion (Bungee)
   - ARCA: retro racing numerals with a speed bar (Racing Sans One)
 
-  The fonts are SIL Open Font License families bundled from npm (`@fontsource/*`), so nothing loads from the web. No third-party number artwork is downloaded or bundled: the CSV's Big Evil Racing (BER) links stay reference-only links. You can upload your own number art per entry; it is stored only in your save.
+  These fonts are SIL Open Font License families bundled from npm (`@fontsource/*`). Paint schemes are generated. You can upload your own number art per entry; it is stored only in your save and always wins.
 - **Some rules are kept for reference but never fire**, because the sim doesn't create those situations:
   - open exemption provisionals
   - post-race disqualifications

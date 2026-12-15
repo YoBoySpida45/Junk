@@ -1,0 +1,218 @@
+# Stock Car Season Sim
+
+A local-first React and TypeScript stock car management and racing simulator. It covers four series (Cup, O'Reilly/Xfinity/Nationwide, Truck, ARCA), five starting years (2008, 2012, 2016, 2019, 2026), and multi-season careers. The product spec is in `docs/nascar_simulator_claude_spec.md`. The historical dataset is `data/nascar_simulator_2008_2012_2016_2019_2026.csv`.
+
+Everything runs in the browser: there is no server or account. Careers are stored in IndexedDB and can be exported and imported as JSON.
+
+## Run it
+
+Requires Node 18 or later.
+
+```bash
+npm install
+npm run dev          # development server at http://localhost:5173
+npm run build        # type check (tsc -b) + production build into dist/
+npm run preview      # serve the production build at http://localhost:4173
+npm test             # Vitest engine and acceptance suite (35 tests)
+npm run typecheck    # type check only
+```
+
+The production build uses relative paths (`base: './'`), so `dist/` can be served from any static host or folder. The CSV is bundled into the JavaScript (about 326 KB gzipped), so the app works offline.
+
+## How the CSV feeds the app
+
+`src/main.tsx` imports the CSV as raw text. `buildDataset` (`src/engine/dataset.ts`) then parses it with papaparse and splits it by `record_type`:
+
+- SEASON
+- SERIES_RULE
+- POINTS
+- TEAM
+- ENTRY
+- DRIVER
+- CAR_NUMBER_REFERENCE
+- METHOD
+- VALIDATION
+
+The parser keeps every value as text and converts columns explicitly. As a result:
+
+- `car_number` stays a string, so `0`, `00` and `07` remain distinct.
+- Blank cells become `null` and are shown as "unavailable", not zero.
+
+The dataset report checks all 20 year × series combinations. You can see it on the start screen and under History → Data details.
+
+From those rows:
+
+- **Rule profiles** (`src/engine/rules.ts`) are built from the SERIES_RULE and POINTS rows. They define:
+  - era and sponsor names
+  - finish, stage, duel and playoff-point tables
+  - win bonuses
+  - format: cumulative, 2008 Chase reset, 2012 wildcard Chase, 2016/2019 elimination, or 2026 Chase
+  - cut races, qualifier counts and seed totals
+  - tiebreaks
+  - declaration and cross-series limits
+- **The opening world** (`src/engine/world.ts`):
+  - Teams, entries and car numbers come from the TEAM and ENTRY rows.
+  - Seats come from the real driver assignments.
+  - Each driver gets the eight CSV ratings, age, potential, peak age, retirement age, and development and decline rates.
+  - Empty seats in a short-handed field are filled with clearly labeled generated drivers. The count is capped by the SEASON row's generate count.
+
+## Using the app
+
+1. **Start.** Pick a starting year (each card uses that era's theme) and a mode:
+   - **Watch:** all teams are AI-run.
+   - **GM:** you run one organization, chosen from the real teams in the selected year.
+
+   You can also set a name and seed, then start. Saved careers appear under Continue.
+2. **Home.** The time controls are:
+   - Advance one week
+   - Sim race
+   - Watch race
+   - Sim to playoffs (choose which series' opener; the others stop where the shared calendar puts them)
+   - Sim to finale
+   - Advance to offseason
+
+   A long sim shows a progress overlay with "Cancel after this step".
+3. **Race.** Shows the field, numbers and lineups, plus GM strategy and lineup overrides. Every race runs from a stored seed:
+   - A watched race and an instant race produce the same official result.
+   - The racecast replays the committed race with a timing tower, a track map, cautions and stages.
+   - The "replay verified" chip confirms that the replay hash matches the official result.
+   - The result tabs include a line-by-line points receipt.
+4. **Standings.** Driver and owner tables per series, with:
+   - the postseason cut line
+   - postseason rounds, seeds and resets
+   - a rules registry showing each rule's CSV source
+5. **GM screens.** Office (inbox, budget ledger, operations), Contracts and free agency, Sponsors (negotiate terms), and R&D (projects with quotes and progress).
+6. **Offseason.** A pipeline of steps you can run one at a time or all at once:
+   - archive the season
+   - contract expirations and firings
+   - aging, development and retirement
+   - sponsor renewals
+   - free agency rounds
+   - series moves
+   - seat filling
+   - budgets
+   - next-season calendar
+7. **Editor.** Queue edits, check them against a draft copy, then confirm. A checkpoint is saved first. You can edit:
+   - drivers
+   - teams
+   - car numbers
+   - transfers (offseason only)
+   - race-win locks
+   - title targets
+   - JSON import
+8. **Saves.** Save, checkpoint (up to 12), restore, export and import JSON, switch career.
+
+Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calendar, Race, Standings, More).
+
+## How it is built
+
+- `src/engine/` is pure TypeScript with no React. Its main modules:
+  - **Season loop and commands:** `season.ts`.
+  - **Race simulation:** `race.ts`, seeded with mulberry32 RNG.
+  - **Scoring and postseason:** `scoring.ts`.
+  - **Editor:** `editor.ts`.
+  - **Title targets:** `targeting.ts`.
+  - **Offseason:** `offseason.ts`.
+  - **Economy:** `finance.ts`, `econ.ts` and `ai.ts`.
+  - **Saves:** `save.ts`, which handles versioning and migration.
+- Every state transition runs once, guarded by:
+  - one committed result per race
+  - one close per week
+  - keyed ledger posts for money
+  - one completion per offseason step
+  - one processing per postseason transition
+
+  Re-running a step, double-clicking, or reloading a save cannot apply an effect twice.
+- UI commands run on a copy of the state and swap it in only on success (`src/ui/store.tsx`).
+- Forced titles resolve through the real competition rules. Before each race commits, `planTargets`:
+  - scores trial finishes through the actual points and postseason code;
+  - picks the smallest move up for the target that keeps its title path;
+  - if that alone is not enough, holds back the rival blocking the path by the smallest amount that works.
+
+  Each changed race is recorded on the target and marked on the race (✎ / "editor" chip). Unreachable targets and conflicting race-win locks are refused with reasons.
+
+## Tested workflows
+
+**Automated (`npm test`, all passing):**
+
+- **Dataset**
+  - all 20 year × series combinations load
+  - `car_number` stays text with leading zeros
+  - blanks stay null
+  - era names and formats are correct
+  - ARCA is cumulative in every year
+- **Season**
+  - grids, real seats and unique numbers for every year
+  - `0` and `00` can run in the same field
+  - one eligible driver per seat
+  - a watched race matches the instant result
+  - committing a race or closing a week twice has no extra effect
+  - a Cup off-week works
+  - simming to a selected opener stops the other series where the shared calendar allows (2019, and the 2026 16/12/10 seeding)
+- **Scoring fixtures**
+  - 2008 Chase reset (5000 + 10 per win)
+  - 2012 wildcard Chase (2000 + 3 per win for the top 10)
+  - 2016 and 2019 elimination: 16 → 12 → 8 → Championship 4, decided by best finale finish among the finalists
+  - 2026 Chase seeds of 2100/2075/2065
+  - historical and modern ARCA cumulative points
+  - points receipts add up to the standings
+- **GM**
+  - signing a sponsor pays once and records a commitment, and the offer can't be signed twice
+  - an R&D project is credited exactly once
+  - a full offseason run step by step and with a save export/reload between steps gives the same result:
+    - same seats and history
+    - ages +1
+    - retirements happen
+    - every seat is filled
+    - car numbers stay unique
+- **Editor**
+  - transfers are refused in season and allowed in the offseason, both in validation and in the state command
+  - driver and team edits apply
+  - a forced race winner works
+  - an elimination title target where the target beats the other finalists while a locked non-finalist wins the race
+  - a cumulative title target where the points leader is overtaken
+  - an unreachable target and conflicting locks are refused
+- **Saves**
+  - roundtrip
+  - migration from older save versions
+  - newer or malformed saves are refused
+
+**Browser (Playwright against `npm run preview`):**
+
+- Desktop:
+  - started a 2019 and a 2026 GM career
+  - watched a race (replay verified)
+  - signed a sponsor
+  - started R&D
+  - simmed to the playoffs
+  - opened standings, postseason, calendar, a team page, the office and the editor
+- Phone (Pixel 7 profile): in a 2016 GM career, the player could:
+  - start the career
+  - watch a points race
+  - read the points receipt
+  - find driver points
+  - sign a sponsor
+  - apply a driver edit in the editor
+- At 360px wide, no screen scrolls sideways: start, home, calendar, race, standings, rosters, history, editor, saves.
+- No console errors in any of these runs.
+
+## Data assumptions and coverage notes
+
+- **The calendar is simulated.** No verified event-level schedule ships with the CSV, so the shared four-series calendar is a seeded era template (`CALENDAR_FIXTURE` v3, labeled "Simulated calendar" in the app).
+  - Race counts, regular-season length and postseason boundaries come from the CSV SEASON rows.
+  - Track order, dates and lap counts are approximations.
+- **Team equipment, budgets, staff and economy values are seeded** from team size, driver ratings and series. They are not historical financials.
+- **Sponsors are fictional companies.** Real sponsor names are not used.
+- **Car art is generated.** Paint schemes and number styling are generated per entry. Car-number reference links from the CSV are reference only. When a link is missing, the app says "No BER reference (unavailable)". You can upload your own number art per entry.
+- **Some rules are kept for reference but never fire**, because the sim doesn't create those situations:
+  - open exemption provisionals
+  - post-race disqualifications
+  - approved DNQ
+  - rescheduled rainouts
+  - eligible competitors without finish points
+- **Overtime finishes are not simulated.**
+- **2016 has no stage racing**, per the rules rows. The 2016 O'Reilly Dash 4 Cash bonus is not simulated.
+- **ARCA points go to the starting driver and the entry**, and part-time entries are flagged.
+- **Drivers can run in several series.** Driver points follow each era's declaration rules, and owner points are always by entry.
+- **Retirement uses the CSV's retirement age as given.** For some young drivers the CSV gives a retirement-age proxy equal to their current age (`historical_last_regular_campaign_proxy`, e.g. Tyler Dippel at 19). They retire in the first offseason unless you change it in the editor. Likely retirements are shown to GMs before the offseason.
+- **Rating changes over time are simulated** from the CSV's development and decline rates and potential. Ratings in other series are derived and labeled "derived".

@@ -1,0 +1,585 @@
+// Offseason pipeline. Each step is a queued transition that runs exactly once
+// (offseason.done[step]); saves can resume between any two steps.
+import { managedByAI } from './ai';
+import { Dataset } from './dataset';
+import { ECON, salaryFor } from './econ';
+import { MIN_AGE, profileFor } from './eligibility';
+import { activeSponsors, goalCompletion, inbox, isPlayerOrg, post, sponsorConfidence } from './finance';
+import { driverOvr, ovr, ovrRaw } from './ratings';
+import { Rng, clamp } from './rng';
+import { standings } from './scoring';
+import { seasonComplete } from './season';
+import { CareerState, FAOffer, OFFSEASON_STEPS, OffseasonStep, SeasonHistory, StandingRow } from './state';
+import { Contract, Driver, Entry, NATIONAL, SERIES, SeriesId, SKILL_KEYS, SKILL_WEIGHTS } from './types';
+import { addContract, makeFictionalDriver, prepareSeason, seedSponsors } from './world';
+
+export function canEnterOffseason(state: CareerState): { ok: boolean; reason: string } {
+  if (state.phase === 'offseason') return { ok: false, reason: 'Already in the offseason.' };
+  if (!seasonComplete(state)) return { ok: false, reason: 'All four series must finish their points calendars first.' };
+  return { ok: true, reason: '' };
+}
+
+export function enterOffseason(state: CareerState) {
+  const c = canEnterOffseason(state);
+  if (!c.ok) throw new Error(c.reason);
+  state.phase = 'offseason';
+  state.offseason = { year: state.year, step: 'close_season', done: {}, log: [], faRound: 0, offers: [], released: [], retired: [], prospects: [] };
+}
+
+/** Run the current step's transition (once) and move to the next step. */
+export function advanceOffseason(state: CareerState, ds: Dataset): OffseasonStep | 'season' {
+  const o = state.offseason;
+  if (!o || state.phase !== 'offseason') throw new Error('Not in the offseason.');
+  const step = o.step;
+  if (!o.done[step]) {
+    switch (step) {
+      case 'close_season':
+        closeSeason(state, ds);
+        break;
+      case 'development':
+        developPeople(state, ds);
+        break;
+      case 'contracts':
+        resolveContracts(state, ds);
+        break;
+      case 'free_agency':
+        while (openings(state).length && o.faRound < 6) runFreeAgencyRound(state, ds);
+        fillOpenSeats(state, ds);
+        break;
+      case 'plan_next':
+        planNextSeason(state, ds);
+        break;
+      case 'confirm':
+        startNextSeason(state, ds);
+        return 'season';
+    }
+    o.done[step] = true;
+  }
+  const idx = OFFSEASON_STEPS.indexOf(step);
+  o.step = OFFSEASON_STEPS[Math.min(idx + 1, OFFSEASON_STEPS.length - 1)];
+  return o.step;
+}
+
+const row = (c: { id: string; name: string; number: string; points: number; wins: number }): StandingRow => ({ id: c.id, name: c.name, number: c.number, points: c.points, wins: c.wins });
+
+// ------------------------------------------------------------ 1. close
+
+export function closeSeason(state: CareerState, ds: Dataset) {
+  const o = state.offseason!;
+  const h: SeasonHistory = {
+    year: state.year,
+    era: state.startEra,
+    seriesNames: {} as SeasonHistory['seriesNames'],
+    champions: {} as SeasonHistory['champions'],
+    standings: {} as SeasonHistory['standings'],
+    winners: [],
+    notes: [],
+  };
+  for (const s of SERIES) {
+    const p = profileFor(state, ds, s);
+    h.seriesNames[s] = p.seriesName;
+    const dl = standings(p, state.ledgers[s].driver);
+    const ol = standings(p, state.ledgers[s].owner);
+    const champD = state.ledgers[s].driver.post.champion;
+    const champO = state.ledgers[s].owner.post.champion;
+    h.champions[s] = {
+      driver: champD ? row(state.ledgers[s].driver.comps[champD]) : null,
+      owner: champO ? row(state.ledgers[s].owner.comps[champO]) : null,
+    };
+    h.standings[s] = { driver: dl.slice(0, 45).map((x) => row(x.c)), owner: ol.slice(0, 45).map((x) => row(x.c)) };
+    // Career stat lines for every starter.
+    dl.forEach((x, i) => {
+      const d = state.drivers[x.c.id];
+      if (!d) return;
+      const ent = Object.values(state.entries).find((e) => e.series === s && e.active && e.driverId === d.id);
+      d.careerLines.push({
+        year: state.year,
+        series: s,
+        orgName: ent ? state.orgs[ent.orgId].name : '—',
+        number: x.c.number,
+        starts: x.c.starts,
+        wins: x.c.wins,
+        top5: x.c.top5,
+        top10: x.c.top10,
+        poles: x.c.poles,
+        lapsLed: x.c.lapsLed,
+        dnfs: x.c.dnfs,
+        points: x.c.points,
+        rank: x.tag === 'ineligible' ? null : i + 1,
+        avgFinish: x.c.starts ? Math.round((x.c.sumFinish / x.c.starts) * 10) / 10 : null,
+        champion: champD === d.id,
+      });
+    });
+    // Owner points fund for the top ten entries (simulation setting).
+    ol.slice(0, 10).forEach((x, i) => {
+      const e = state.entries[x.c.id];
+      if (!e) return;
+      post(state, state.orgs[e.orgId], `close:${state.year}:${e.id}:fund`, 'Points fund', Math.round(ECON[s].prizeWin * (10 - i) * 0.6), `${p.seriesName} owner points P${i + 1}`);
+    });
+    // Reputation drift from results.
+    ol.forEach((x, i) => {
+      const e = state.entries[x.c.id];
+      if (!e) return;
+      const org = state.orgs[e.orgId];
+      const perfScore = 1 - i / Math.max(1, ol.length);
+      org.reputation = clamp(org.reputation * 0.85 + perfScore * 0.15 * (s === 'CUP' ? 1 : 0.8), 0.03, 0.99);
+    });
+  }
+  for (const rec of Object.values(state.results)) {
+    const ev = state.calendar.find((e) => e.id === rec.eventId)!;
+    const w = rec.result.cars[0];
+    h.winners.push({ eventId: ev.id, series: ev.series, raceIndex: ev.raceIndex, kind: ev.kind, name: ev.name, track: ev.trackName, winnerId: w.driverId, winnerName: state.drivers[w.driverId]?.name ?? w.driverId, number: w.number, influenced: rec.influence.length > 0 });
+  }
+  h.winners.sort((a, b) => state.calendar.findIndex((e) => e.id === a.eventId) - state.calendar.findIndex((e) => e.id === b.eventId));
+  state.history = state.history.filter((x) => x.year !== state.year);
+  state.history.push(h);
+
+  // Sponsor objectives: settle bonuses and mark confidence.
+  for (const sp of Object.values(state.sponsors)) {
+    if (sp.status !== 'active' || sp.startYear > state.year) continue;
+    sp.confidence = sponsorConfidence(state, ds, sp);
+    const done = goalCompletion(state, ds, sp) >= 1;
+    if (done) {
+      const value = sp.upfront + sp.perRace * 30;
+      post(state, state.orgs[sp.orgId], `close:${state.year}:${sp.id}:goal`, 'Sponsor bonus', Math.round(value * 0.08), `${sp.name} objective met`);
+    }
+  }
+  // Settle outstanding R&D balance commitments are paid on completion; unfinished projects carry forward.
+  const expiring = Object.values(state.contracts).filter((c) => c.endYear === state.year);
+  o.log.push(`Season ${state.year} closed. ${expiring.length} driver contracts expire.`);
+  if (state.mode === 'gm' && state.playerOrgId) {
+    const mine = expiring.filter((c) => c.orgId === state.playerOrgId);
+    if (mine.length) inbox(state, 'decision', 'Expiring contracts', `${mine.map((c) => state.drivers[c.driverId]?.name).join(', ')} — extend them in Contracts or they become free agents.`);
+  }
+}
+
+// ---------------------------------------------------------- 2. develop
+
+function seatUse(state: CareerState, d: Driver): number {
+  let starts = 0;
+  let sched = 0;
+  for (const s of SERIES) {
+    const c = state.ledgers[s].driver.comps[d.id];
+    if (c?.starts) {
+      starts = Math.max(starts, c.starts);
+      sched = Math.max(sched, state.calendar.filter((e) => e.series === s && e.kind === 'points').length);
+    }
+  }
+  return sched ? clamp(starts / sched, 0, 1) : 0;
+}
+
+function trainingFor(state: CareerState, d: Driver) {
+  const c = Object.values(state.contracts).find((x) => x.driverId === d.id && x.endYear >= state.year && x.startYear <= state.year);
+  const org = c ? state.orgs[c.orgId] : null;
+  return { training: org ? org.ops.simulator / 3 : 0.2, conditioning: org ? org.ops.conditioning / 3 : 0 };
+}
+
+/** Apply an OVR delta through skill-specific changes (all series scales move together). */
+export function applySkillDelta(d: Driver, delta: number, rng: Rng) {
+  const mult: Record<string, number> = {};
+  let wsum = 0;
+  for (const k of SKILL_KEYS) {
+    mult[k] = 0.55 + rng.next() * 0.9;
+    wsum += mult[k] * SKILL_WEIGHTS[k];
+  }
+  for (const k of SKILL_KEYS) mult[k] /= wsum;
+  for (const s of SERIES) for (const k of SKILL_KEYS) d.skills[s][k] = clamp(d.skills[s][k] + delta * mult[k], 1, 99);
+}
+
+export function developDriver(state: CareerState, d: Driver, rng: Rng): { before: number; after: number; reason: string } {
+  const before = ovrRaw(d.skills[d.homeSeries]);
+  d.age += 1;
+  const { training, conditioning } = trainingFor(state, d);
+  const use = seatUse(state, d);
+  let delta = 0;
+  let reason = '';
+  if (d.age <= d.peakAge) {
+    const headroom = Math.max(0, d.potential - before);
+    const ageFactor = 0.75 + 0.25 * clamp((d.peakAge - d.age) / 6, 0, 1);
+    delta = Math.min(headroom, d.devRate * ageFactor * (0.55 + 0.25 * training + 0.2 * use));
+    reason = `Pre-peak growth (age ${d.age}, training ${training.toFixed(2)}, seat use ${use.toFixed(2)}, headroom ${headroom.toFixed(1)})`;
+  } else {
+    const loss = d.declineRate * (1 + 0.08 * Math.min(10, d.age - d.peakAge)) * (1 - 0.15 * conditioning);
+    delta = -loss;
+    reason = `Post-peak decline (age ${d.age}, ${d.age - d.peakAge} past peak${conditioning ? `, conditioning −${Math.round(15 * conditioning)}%` : ''})`;
+  }
+  applySkillDelta(d, delta, rng);
+  const after = ovrRaw(d.skills[d.homeSeries]);
+  return { before, after, reason };
+}
+
+export function developPeople(state: CareerState, ds: Dataset) {
+  const o = state.offseason!;
+  for (const d of Object.values(state.drivers)) {
+    if (d.retired) continue;
+    const rng = Rng.from(state.seed, 'develop', state.year, d.id);
+    const r = developDriver(state, d, rng);
+    if (Math.round(r.before) !== Math.round(r.after) || Math.abs(r.after - r.before) > 0.3) d.ratingLog.push({ year: state.year, before: Math.round(r.before * 10) / 10, after: Math.round(r.after * 10) / 10, reason: r.reason });
+    if (d.age >= d.retirementAge) retireDriver(state, d, `Reached retirement age ${d.retirementAge}`);
+  }
+  // Team development: change = completed R&D (credited in-season) + 1.2*staff - 0.6 - wear.
+  for (const org of Object.values(state.orgs)) {
+    for (const s of SERIES) {
+      const perf = org.perf[s];
+      if (!perf) continue;
+      const change = 1.2 * org.staffQuality - 0.6 - org.wear[s];
+      perf.power = clamp(perf.power + change, 1, 99);
+      perf.handling = clamp(perf.handling + change, 1, 99);
+      perf.durability = clamp(perf.durability + change, 1, 99);
+      perf.pit = clamp(perf.pit + change, 1, 99);
+      for (const t of Object.keys(perf.fit) as (keyof typeof perf.fit)[]) perf.fit[t] = clamp(perf.fit[t] + change, 1, 99);
+    }
+  }
+  o.log.push(`Development applied. ${o.retired.length} retirements.`);
+  void ds;
+}
+
+export function retireDriver(state: CareerState, d: Driver, why: string) {
+  if (d.retired) return;
+  d.retired = true;
+  d.retiredYear = state.year;
+  state.offseason?.retired.push(d.id);
+  for (const c of Object.values(state.contracts)) if (c.driverId === d.id && c.endYear > state.year) c.endYear = state.year;
+  for (const e of Object.values(state.entries)) {
+    if (e.nextYearDriverId === d.id) e.nextYearDriverId = null;
+    e.guests = e.guests.filter((g) => g.driverId !== d.id);
+  }
+  state.offseason?.log.push(`${d.name} retired: ${why}.`);
+  if (state.mode === 'gm' && Object.values(state.contracts).some((c) => c.driverId === d.id && c.orgId === state.playerOrgId)) inbox(state, 'warning', `${d.name} retires`, why);
+}
+
+// --------------------------------------------------------- 3. contracts
+
+export function contractFor(state: CareerState, driverId: string, year: number): Contract | undefined {
+  return Object.values(state.contracts).find((c) => c.driverId === driverId && c.startYear <= year && c.endYear >= year && c.role === 'full_time');
+}
+
+export function extendContract(state: CareerState, contractId: string, years: number, salary: number): string | null {
+  const c = state.contracts[contractId];
+  if (!c) return 'Unknown contract.';
+  if (state.phase !== 'offseason' || !['close_season', 'development', 'contracts'].includes(state.offseason!.step)) return 'Extensions are offered in the offseason contract review.';
+  const d = state.drivers[c.driverId];
+  if (d.retired) return `${d.name} has retired.`;
+  if (c.endYear > state.year) return 'Contract does not expire this offseason.';
+  const org = state.orgs[c.orgId];
+  const ask = salaryFor(c.series, driverOvr(d, c.series)) * (0.9 + d.morale / 500);
+  if (salary < ask * 0.85) return `${d.name} wants about ${Math.round(ask)}K per season.`;
+  if (org.cash - salary * 0.25 < -0.2 * org.seasonBudget) return 'Budget limit: the team cannot commit this salary.';
+  c.endYear = state.year + years;
+  c.salary = Math.round(salary);
+  c.buyout = Math.round(salary * 0.5 * years);
+  post(state, org, `ext:${c.id}:${state.year}`, 'Contract commitment', -Math.round(salary * years), `${d.name} extension through ${c.endYear}`, 'commitment');
+  const e = c.entryId ? state.entries[c.entryId] : null;
+  if (e) e.nextYearDriverId = d.id;
+  state.offseason?.log.push(`${org.name} extended ${d.name} through ${c.endYear} at ${Math.round(salary)}K.`);
+  return null;
+}
+
+export function releaseDriver(state: CareerState, contractId: string): string | null {
+  const c = state.contracts[contractId];
+  if (!c) return 'Unknown contract.';
+  if (state.phase !== 'offseason') return 'Releases happen in the offseason.';
+  const org = state.orgs[c.orgId];
+  const d = state.drivers[c.driverId];
+  const guaranteedYears = Math.max(0, c.endYear - state.year);
+  const buyout = c.guaranteed && guaranteedYears > 0 ? Math.round(c.salary * 0.5 * guaranteedYears) : 0;
+  if (buyout && org.cash - buyout < -0.25 * org.seasonBudget) return `Buyout of ${buyout}K exceeds the team's credit limit.`;
+  if (buyout) post(state, org, `release:${c.id}`, 'Buyout', -buyout, `Released ${d.name} (guaranteed deal)`);
+  c.endYear = state.year;
+  for (const e of Object.values(state.entries)) if (e.nextYearDriverId === d.id && e.orgId === org.id) e.nextYearDriverId = null;
+  state.offseason?.released.push(d.id);
+  state.offseason?.log.push(`${org.name} released ${d.name}${buyout ? ` (buyout ${buyout}K)` : ''}.`);
+  return null;
+}
+
+function seatQuality(state: CareerState, e: Entry) {
+  const perf = state.orgs[e.orgId].perf[e.series];
+  return perf ? (perf.power + perf.handling + perf.durability) / 3 : 50;
+}
+
+export function resolveContracts(state: CareerState, ds: Dataset) {
+  const o = state.offseason!;
+  const next = state.year + 1;
+  // AI extensions and releases.
+  for (const c of Object.values(state.contracts)) {
+    const org = state.orgs[c.orgId];
+    if (!managedByAI(state, org) || c.role !== 'full_time') continue;
+    const d = state.drivers[c.driverId];
+    if (d.retired) continue;
+    const rng = Rng.from(state.seed, 'aicon', state.year, c.id);
+    const rating = driverOvr(d, c.series);
+    const e = c.entryId ? state.entries[c.entryId] : null;
+    if (c.endYear === state.year && e?.active) {
+      const keep = rating >= seatQuality(state, e) - 6 + rng.range(-4, 4) && d.age + 1 < d.retirementAge;
+      if (keep || d.fictional === false && rng.chance(0.25)) {
+        c.endYear = state.year + rng.int(1, 3);
+        c.salary = salaryFor(c.series, rating);
+        c.buyout = Math.round(c.salary * 0.5 * (c.endYear - state.year));
+        o.log.push(`${org.name} extended ${d.name} (${rating} OVR).`);
+      }
+    } else if (c.endYear > state.year && e?.active && rating < seatQuality(state, e) - 18 && rng.chance(0.35)) {
+      releaseDriver(state, c.id);
+    }
+  }
+  // Next-year seats.
+  for (const e of Object.values(state.entries)) {
+    if (!e.active) continue;
+    const c = Object.values(state.contracts).find((x) => x.entryId === e.id && x.role === 'full_time' && x.endYear >= next && !state.drivers[x.driverId].retired);
+    e.nextYearDriverId = c ? c.driverId : null;
+  }
+  const fa = freeAgents(state);
+  o.log.push(`Contract review complete. ${fa.length} free agents, ${openings(state).length} open seats.`);
+  void ds;
+}
+
+export function freeAgents(state: CareerState): Driver[] {
+  const next = state.year + 1;
+  return Object.values(state.drivers).filter((d) => !d.retired && !Object.values(state.contracts).some((c) => c.driverId === d.id && c.role === 'full_time' && c.endYear >= next));
+}
+
+export function openings(state: CareerState): Entry[] {
+  return Object.values(state.entries).filter((e) => e.active && !e.nextYearDriverId);
+}
+
+// ------------------------------------------------------ 4. free agency
+
+const SERIES_LEVEL: Record<SeriesId, number> = { CUP: 1, OREILLY: 0.7, TRUCK: 0.5, ARCA: 0.25 };
+
+/** How much a driver values an offer (compensation, role, equipment, team fit, career prospects). */
+export function offerUtility(state: CareerState, d: Driver, offer: FAOffer, rng: Rng): number {
+  const e = state.entries[offer.entryId];
+  const org = state.orgs[e.orgId];
+  const fair = salaryFor(e.series, driverOvr(d, e.series));
+  const comp = clamp(offer.salary / Math.max(1, fair), 0, 2) * 0.3;
+  const equip = (seatQuality(state, e) / 100) * 0.25;
+  const role = offer.role === 'full_time' ? 0.12 : 0.04;
+  const level = SERIES_LEVEL[e.series];
+  const homeLevel = SERIES_LEVEL[d.homeSeries];
+  // Young drivers chase higher series; veterans accept stepping down.
+  const prospects = d.age <= 26 ? (level >= homeLevel ? 0.18 : 0.04) : d.age >= 37 ? 0.12 : level >= homeLevel ? 0.14 : 0.07;
+  const fit = org.reputation * 0.1 + offer.years * 0.015;
+  return comp + equip + role + prospects + fit + rng.range(-0.04, 0.04);
+}
+
+export function makeOffer(state: CareerState, ds: Dataset, orgId: string, entryId: string, driverId: string, salary: number, years: number, role: FAOffer['role'] = 'full_time', byPlayer = false): string | null {
+  const o = state.offseason;
+  if (!o || o.step !== 'free_agency') return 'Offers are made during free agency.';
+  const e = state.entries[entryId];
+  const d = state.drivers[driverId];
+  if (!e || e.orgId !== orgId) return 'That entry does not belong to this organization.';
+  if (!e.active) return 'Entry is not entered for next season.';
+  if (e.nextYearDriverId) return `#${e.number} already has a driver for next season.`;
+  if (!d || d.retired) return 'Driver unavailable.';
+  if (d.age + 0 < MIN_AGE[e.series]) return `${d.name} is too young for ${profileFor(state, ds, e.series).seriesName} (minimum ${MIN_AGE[e.series]}).`;
+  if (!freeAgents(state).includes(d)) return `${d.name} is under contract for next season.`;
+  const org = state.orgs[orgId];
+  if (org.cash - salary * 0.25 < -0.2 * org.seasonBudget) return 'Budget limit: this salary would exceed the credit line.';
+  if (salary < ECON[e.series].salaryMin) return `Minimum salary in this series is ${ECON[e.series].salaryMin}K.`;
+  if (o.offers.some((x) => x.status === 'pending' && x.entryId === entryId && x.byPlayer === byPlayer && x.driverId === driverId)) return 'An identical offer is already pending.';
+  o.offers.push({ id: `fa-${state.year}-${o.offers.length + 1}`, orgId, entryId, driverId, salary: Math.round(salary), years, role, status: 'pending', byPlayer, round: o.faRound + 1 });
+  return null;
+}
+
+export function runFreeAgencyRound(state: CareerState, ds: Dataset) {
+  const o = state.offseason!;
+  if (o.step !== 'free_agency') throw new Error('Free agency is not open.');
+  o.faRound++;
+  const rng = Rng.from(state.seed, 'fa', state.year, o.faRound);
+  ensureProspects(state, ds, rng);
+  // AI teams bid for open seats.
+  const pool = freeAgents(state);
+  const open = openings(state).filter((e) => managedByAI(state, state.orgs[e.orgId])).sort((a, b) => state.orgs[b.orgId].reputation - state.orgs[a.orgId].reputation);
+  const targeted = new Map<string, number>();
+  for (const e of open) {
+    const cands = pool
+      .filter((d) => d.age >= MIN_AGE[e.series] && (targeted.get(d.id) ?? 0) < 3)
+      .map((d) => ({ d, score: driverOvr(d, e.series) + (d.age < 24 ? (d.potential - driverOvr(d, d.homeSeries)) * 0.25 : 0) - Math.max(0, d.age - 38) * 2 + rng.range(-3, 3) }))
+      .sort((a, b) => b.score - a.score);
+    const top = cands.slice(0, 4);
+    if (!top.length) continue;
+    const pick = top[Math.min(top.length - 1, Math.floor(rng.next() * Math.min(2, top.length)))].d;
+    targeted.set(pick.id, (targeted.get(pick.id) ?? 0) + 1);
+    const sal = salaryFor(e.series, driverOvr(pick, e.series)) * rng.range(0.9, 1.15);
+    makeOffer(state, ds, e.orgId, e.id, pick.id, sal, rng.int(1, 3), 'full_time');
+  }
+  // Drivers choose among pending offers.
+  const pending = o.offers.filter((x) => x.status === 'pending');
+  const byDriver = new Map<string, FAOffer[]>();
+  for (const f of pending) {
+    if (!byDriver.has(f.driverId)) byDriver.set(f.driverId, []);
+    byDriver.get(f.driverId)!.push(f);
+  }
+  const filled = new Set<string>();
+  for (const [driverId, offers] of [...byDriver.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const d = state.drivers[driverId];
+    const drng = Rng.from(state.seed, 'fa-choice', state.year, o.faRound, driverId);
+    const scored = offers.filter((f) => !filled.has(f.entryId) && !state.entries[f.entryId].nextYearDriverId).map((f) => ({ f, u: offerUtility(state, d, f, drng) })).sort((a, b) => b.u - a.u);
+    const reservation = 0.42 - o.faRound * 0.03;
+    const best = scored[0];
+    for (const s of scored) if (s !== best) {
+      s.f.status = 'rejected';
+      s.f.reason = `${d.name} preferred another offer.`;
+    }
+    if (!best) continue;
+    if (best.u < reservation) {
+      best.f.status = 'rejected';
+      best.f.reason = `${d.name} wants more (utility ${best.u.toFixed(2)} < ${reservation.toFixed(2)}). Improve salary, years or role.`;
+      continue;
+    }
+    best.f.status = 'accepted';
+    filled.add(best.f.entryId);
+    signForNextYear(state, ds, best.f);
+  }
+  for (const f of o.offers) if (f.status === 'pending' && (filled.has(f.entryId) || state.entries[f.entryId].nextYearDriverId)) {
+    f.status = 'withdrawn';
+    f.reason = 'Seat filled.';
+  }
+  if (state.mode === 'gm') {
+    for (const f of o.offers.filter((x) => x.byPlayer && x.round === o.faRound)) inbox(state, f.status === 'accepted' ? 'result' : 'warning', `Offer to ${state.drivers[f.driverId].name}: ${f.status}`, f.reason ?? `Signed through ${state.year + f.years}.`);
+  }
+  o.log.push(`Free agency round ${o.faRound}: ${filled.size} signings, ${openings(state).length} seats open.`);
+}
+
+export function signForNextYear(state: CareerState, ds: Dataset, f: FAOffer) {
+  const e = state.entries[f.entryId];
+  const d = state.drivers[f.driverId];
+  addContract(state, { driverId: d.id, orgId: f.orgId, series: e.series, entryId: e.id, role: f.role, salary: f.salary, startYear: state.year + 1, endYear: state.year + f.years, guaranteed: !d.fictional, incentive: Math.round(ECON[e.series].prizeWin * 0.2), seeded: false });
+  e.nextYearDriverId = d.id;
+  // Series move: re-home potential on the new series scale.
+  if (d.homeSeries !== e.series) {
+    const shift = (({ CUP: 0, OREILLY: 3, TRUCK: 5, ARCA: 8 }) as const)[e.series] - (({ CUP: 0, OREILLY: 3, TRUCK: 5, ARCA: 8 }) as const)[d.homeSeries];
+    d.potential = clamp(d.potential + shift, 1, 99);
+    state.offseason?.log.push(`${d.name} moves ${SERIES_LEVEL[e.series] > SERIES_LEVEL[d.homeSeries] ? 'up' : 'down'} from ${d.homeSeries} to ${e.series}.`);
+    d.homeSeries = e.series;
+  }
+  if (isPlayerOrg(state, f.orgId)) post(state, state.orgs[f.orgId], `sign:${f.id}`, 'Contract commitment', -f.salary * f.years, `${d.name} signed through ${state.year + f.years}`, 'commitment');
+  state.offseason?.log.push(`${state.orgs[f.orgId].name} signed ${d.name} for #${e.number} (${e.series}).`);
+}
+
+function ensureProspects(state: CareerState, ds: Dataset, rng: Rng) {
+  const o = state.offseason!;
+  const need = openings(state).length - freeAgents(state).length + 8;
+  const used = new Set(Object.values(state.drivers).map((d) => d.name));
+  for (let i = 0; i < need; i++) {
+    const series = rng.pick(['ARCA', 'TRUCK', 'TRUCK', 'OREILLY'] as SeriesId[]);
+    const id = `pros-${state.year}-${o.faRound}-${i}`;
+    if (state.drivers[id]) continue;
+    const d = makeFictionalDriver(Rng.from(state.seed, 'prospect', id), used, { series, year: state.year + 1, id, ageMin: series === 'ARCA' ? 16 : 18, ageMax: 23, ovrMin: 50, ovrMax: 70, note: `Generated prospect (${state.year} offseason market)` });
+    state.drivers[id] = d; // generated at their age for the coming season (aging already ran)
+    o.prospects.push(id);
+  }
+  void ds;
+}
+
+/** Any seat still open after the market gets a labeled generated driver. */
+export function fillOpenSeats(state: CareerState, ds: Dataset) {
+  const used = new Set(Object.values(state.drivers).map((d) => d.name));
+  for (const e of openings(state)) {
+    if (isPlayerOrg(state, e.orgId) && !state.gm.automateManagement) {
+      // The player keeps control: use the best free agent willing to take a one-year deal, else generate.
+      const fa = freeAgents(state).filter((d) => d.age >= MIN_AGE[e.series]).sort((a, b) => driverOvr(b, e.series) - driverOvr(a, e.series))[0];
+      if (fa) {
+        signForNextYear(state, ds, { id: `fill-${e.id}-${state.year}`, orgId: e.orgId, entryId: e.id, driverId: fa.id, salary: salaryFor(e.series, driverOvr(fa, e.series)), years: 1, role: 'full_time', status: 'accepted', byPlayer: true, round: 99 });
+        inbox(state, 'warning', `Seat filled: #${e.number}`, `${fa.name} was placed in your open seat on a one-year deal.`);
+        continue;
+      }
+    }
+    const id = `gen-${state.year + 1}-${e.series}-${e.number}-${e.orgId.slice(4, 12)}`;
+    const d = state.drivers[id] ?? makeFictionalDriver(Rng.from(state.seed, 'fill', id), used, { series: e.series, year: state.year + 1, id, note: 'Generated to fill a seat no free agent took' });
+    if (!state.drivers[id]) state.drivers[id] = d;
+    signForNextYear(state, ds, { id: `fill-${e.id}-${state.year}`, orgId: e.orgId, entryId: e.id, driverId: d.id, salary: ECON[e.series].salaryMin, years: 1, role: 'full_time', status: 'accepted', byPlayer: false, round: 99 });
+  }
+}
+
+// ------------------------------------------------------- 5. plan next
+
+export function planNextSeason(state: CareerState, ds: Dataset) {
+  const o = state.offseason!;
+  const next = state.year + 1;
+  // Sponsor renewals.
+  for (const sp of Object.values(state.sponsors)) {
+    if (sp.status !== 'active' || sp.endYear !== state.year) continue;
+    const rng = Rng.from(state.seed, 'renew', state.year, sp.id);
+    if (sp.confidence >= 0.5 && rng.chance(0.4 + sp.confidence * 0.5)) {
+      const f = 0.85 + sp.confidence * 0.35;
+      sp.endYear = next + rng.int(0, 1);
+      sp.upfront = Math.round(sp.upfront * f);
+      sp.perRace = Math.round(sp.perRace * f);
+      post(state, state.orgs[sp.orgId], `renew:${sp.id}:${state.year}`, 'Sponsor upfront', sp.upfront, `${sp.name} renewal (confidence ${(sp.confidence * 100).toFixed(0)}%)`);
+      o.log.push(`${sp.name} renewed with ${state.orgs[sp.orgId].name}.`);
+      if (isPlayerOrg(state, sp.orgId)) inbox(state, 'result', `${sp.name} renewed`, `Through ${sp.endYear} at ×${f.toFixed(2)} value.`);
+    } else {
+      sp.status = 'expired';
+      o.log.push(`${sp.name} left ${state.orgs[sp.orgId].name}.`);
+      if (isPlayerOrg(state, sp.orgId)) inbox(state, 'warning', `${sp.name} did not renew`, `Confidence ${(sp.confidence * 100).toFixed(0)}%. Look for replacement offers in Sponsors.`);
+    }
+  }
+  // Validate next-year grid: unique numbers per series and one eligible driver per seat.
+  for (const s of SERIES) {
+    const ents = Object.values(state.entries).filter((e) => e.active && e.series === s);
+    const nums = new Set<string>();
+    for (const e of ents) {
+      if (nums.has(e.number)) {
+        e.active = false;
+        o.log.push(`#${e.number} (${state.orgs[e.orgId].name}) withdrawn: duplicate number.`);
+      }
+      nums.add(e.number);
+    }
+  }
+  const drivers = new Map<string, string>();
+  for (const e of Object.values(state.entries).filter((x) => x.active)) {
+    const key = `${e.series}|${e.nextYearDriverId}`;
+    if (e.nextYearDriverId && drivers.has(key)) {
+      o.log.push(`${state.drivers[e.nextYearDriverId].name} was double-booked; seat cleared.`);
+      e.nextYearDriverId = null;
+    } else if (e.nextYearDriverId) drivers.set(key, e.id);
+  }
+  if (openings(state).length) fillOpenSeats(state, ds);
+  o.log.push(`Next season planned: ${Object.values(state.entries).filter((e) => e.active).length} entries ready.`);
+}
+
+// ------------------------------------------------------------ confirm
+
+export function startNextSeason(state: CareerState, ds: Dataset) {
+  const next = state.year + 1;
+  state.year = next;
+  state.seasonNumber++;
+  for (const e of Object.values(state.entries)) {
+    if (!e.active) continue;
+    e.driverId = e.nextYearDriverId;
+    e.nextYearDriverId = null;
+    e.guests = [];
+  }
+  // Declarations follow the driver's full-time seat (highest national tier).
+  for (const d of Object.values(state.drivers)) {
+    if (d.retired) continue;
+    const seats = Object.values(state.entries).filter((e) => e.active && e.driverId === d.id).map((e) => e.series);
+    const nat = NATIONAL.filter((s) => seats.includes(s));
+    if (seats.length) {
+      d.declaredSeries = nat[0] ?? seats[0];
+      d.homeSeries = seats.sort((a, b) => SERIES.indexOf(a) - SERIES.indexOf(b))[0];
+    }
+    d.pointsEligible = true;
+  }
+  // Drop stale contracts and sponsors to keep the save compact.
+  for (const [id, c] of Object.entries(state.contracts)) if (c.endYear < next - 1) delete state.contracts[id];
+  for (const [id, s] of Object.entries(state.sponsors)) if (s.status !== 'active' && s.endYear < next - 1) delete state.sponsors[id];
+  for (const [id, p] of Object.entries(state.projects)) if (p.status !== 'active' && p.startYear < next - 1) delete state.projects[id];
+  // Budgets follow reputation; AI entries without a primary sponsor get a seeded one.
+  for (const org of Object.values(state.orgs)) {
+    let b = 0;
+    for (const e of Object.values(state.entries)) if (e.orgId === org.id && e.active) b += ECON[e.series].budgetPerEntry * (0.6 + 0.8 * org.reputation);
+    org.seasonBudget = Math.round(b);
+  }
+  state.gm.sponsorOffers = [];
+  state.gm.reports = {};
+  state.overrides.titleTargets = state.overrides.titleTargets.filter((t) => t.status === 'active' || t.year >= next - 1);
+  state.offseason = null;
+  prepareSeason(state, ds);
+  for (const e of Object.values(state.entries)) {
+    if (!e.active || !state.orgs[e.orgId].aiControlled) continue;
+    if (!activeSponsors(state, e.id).some((s) => s.slot === 'primary')) seedSponsors(state, e, Rng.from(state.seed, 'sponsor', next, e.id));
+  }
+  inbox(state, 'info', `Season ${next} begins`, `Ledgers reset. The ${state.startEra} rules profile and look carry forward.`);
+  void ovr;
+}

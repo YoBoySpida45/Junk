@@ -1,0 +1,348 @@
+import React, { useMemo, useState } from 'react';
+import {
+  advanceOffseason,
+  approveEvent,
+  canEnterOffseason,
+  decisionsNeeded,
+  defaultPlayoffTarget,
+  driverOvr,
+  enterOffseason,
+  eventById,
+  finaleTarget,
+  nextEvent,
+  OFFSEASON_LABEL,
+  OFFSEASON_STEPS,
+  openings,
+  playoffTargets,
+  runFreeAgencyRound,
+  SERIES,
+  SeriesId,
+  SimTarget,
+} from '../../engine';
+import { DriverLink, money, NumChip, SERIES_SHORT, seriesName } from '../common';
+import { useStore } from '../store';
+
+export function Home() {
+  const { state } = useStore();
+  const s = state!;
+  return s.phase === 'offseason' ? <OffseasonPanel /> : <SeasonHome />;
+}
+
+function SeasonHome() {
+  const { ds, state, runWeek, runSim, watchEvent, go, mutate, atomic, notify, setUi } = useStore();
+  const s = state!;
+  const next = nextEvent(s);
+  const targets = useMemo(() => playoffTargets(s, ds), [s, ds, s.calendar.length, Object.keys(s.results).length]);
+  const def = defaultPlayoffTarget(s, ds);
+  const [targetId, setTargetId] = useState<string>('');
+  const [finSeries, setFinSeries] = useState<SeriesId>('CUP');
+  const chosen: SimTarget | null = targets.find((t) => t.eventId === targetId) ?? def;
+  const decisions = next ? decisionsNeeded(s, ds, next) : [];
+  const off = canEnterOffseason(s);
+  const done = Object.keys(s.results).length;
+
+  const simNextRace = () => {
+    if (!next) return;
+    const idx = s.calendar.findIndex((e) => e.id === next.id);
+    const after = s.calendar.slice(idx + 1).find((e) => !s.results[e.id]);
+    runSim({ label: `Sim ${next.name}`, eventId: after?.id ?? null, series: next.series });
+  };
+
+  const toOffseason = async () => {
+    if (!off.ok) await runSim({ label: 'Sim to the end of the season', eventId: null, series: null });
+    const err = mutate((x) => {
+      if (canEnterOffseason(x).ok) enterOffseason(x);
+      else throw new Error(canEnterOffseason(x).reason);
+    });
+    if (err) notify(err);
+  };
+
+  const recent = Object.values(s.results)
+    .map((r) => ({ r, ev: eventById(s, r.eventId)! }))
+    .filter((x) => x.ev)
+    .sort((a, b) => s.calendar.indexOf(b.ev) - s.calendar.indexOf(a.ev))
+    .slice(0, 8);
+
+  const retiring = Object.values(s.drivers)
+    .filter((d) => !d.retired && d.age + 1 >= d.retirementAge && Object.values(s.entries).some((e) => e.active && e.driverId === d.id))
+    .sort((a, b) => driverOvr(b) - driverOvr(a))
+    .slice(0, 8);
+
+  const thisWeek = s.calendar.filter((e) => e.week === s.week);
+  return (
+    <>
+      <div className="page-title">
+        <div>
+          <h1>{s.year} Season</h1>
+          <div className="muted small">
+            Week {Math.min(s.week, 40)} of 40 · {done}/{s.calendar.length} events complete · Simulated calendar (era template)
+          </div>
+        </div>
+        <span className="chip sim">Simulated calendar</span>
+      </div>
+
+      {decisions.length && next ? (
+        <section className="card" style={{ borderColor: 'var(--warn)' }} aria-live="polite">
+          <h2>Decision needed · {next.name}</h2>
+          <ul>{decisions.map((d) => <li key={d}>{d}</li>)}</ul>
+          <div className="row">
+            <button className="btn primary" onClick={() => mutate((x) => approveEvent(x, next.id))}>Approve lineup and strategy</button>
+            <button className="btn" onClick={() => go('contracts')}>Review lineups</button>
+          </div>
+        </section>
+      ) : null}
+
+      <div className="grid cols-2">
+        <section className="card">
+          <h2>Time controls</h2>
+          {next ? (
+            <p className="small">
+              Next: <b>{next.name}</b> ({seriesName(s, ds, next.series)}) · week {next.week}, {next.date} {next.kind !== 'points' ? <span className="chip">{next.kind}</span> : <span className="chip">race {next.raceIndex}</span>}
+            </p>
+          ) : (
+            <p className="small">All events are complete.</p>
+          )}
+          <div className="row">
+            <button className="btn primary" onClick={runWeek} disabled={!next && s.week > 40}>Advance one week</button>
+            <button className="btn" onClick={simNextRace} disabled={!next}>Sim race</button>
+            <button className="btn" onClick={() => next && watchEvent(next.id)} disabled={!next}>Watch race</button>
+          </div>
+          <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '.8rem 0' }} />
+          <label className="field">
+            Sim to playoffs — stops right before the chosen opener (ARCA keeps racing)
+            <select value={chosen?.eventId ?? ''} onChange={(e) => setTargetId(e.target.value)}>
+              {targets.map((t) => (
+                <option key={t.eventId ?? 'x'} value={t.eventId ?? ''}>
+                  {t.eventId === def?.eventId ? '★ ' : ''}
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="row" style={{ marginTop: '.4rem' }}>
+            <button className="btn" disabled={!chosen} onClick={() => chosen && runSim(chosen)}>Sim to playoffs</button>
+          </div>
+          <div className="row" style={{ marginTop: '.6rem' }}>
+            <label className="field" style={{ flex: 1 }}>
+              Sim to finale (stops before it)
+              <select value={finSeries} onChange={(e) => setFinSeries(e.target.value as SeriesId)}>
+                {SERIES.map((x) => <option key={x} value={x}>{seriesName(s, ds, x)}</option>)}
+              </select>
+            </label>
+            <button
+              className="btn"
+              style={{ alignSelf: 'end' }}
+              onClick={() => {
+                const t = finaleTarget(s, ds, finSeries);
+                if (t) runSim(t);
+                else notify('That finale is already complete.');
+              }}
+            >
+              Sim to finale
+            </button>
+          </div>
+          <div className="row" style={{ marginTop: '.6rem' }}>
+            <button className="btn" onClick={toOffseason}>{off.ok ? 'Enter offseason' : 'Advance to offseason'}</button>
+          </div>
+          <p className="tiny muted">Batch sims checkpoint first and can be cancelled; completed races are never re-run.</p>
+        </section>
+
+        <section className="card">
+          <h2>This week</h2>
+          {thisWeek.length ? (
+            <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+              {thisWeek.map((ev) => {
+                const rec = s.results[ev.id];
+                const win = rec?.result.cars[0];
+                return (
+                  <li key={ev.id} className={`tile s-${ev.series}${rec ? ' done' : ''}`}>
+                    <div className="row between">
+                      <b>{ev.name}</b>
+                      <span className="tiny muted">{SERIES_SHORT[ev.series]} · {ev.date}</span>
+                    </div>
+                    <div className="row">
+                      {win ? (
+                        <span className="small">Winner: <DriverLink id={win.driverId} short /> #{win.number}</span>
+                      ) : (
+                        <span className="small muted">{ev.trackName} · {ev.laps} laps</span>
+                      )}
+                      <span style={{ flex: 1 }} />
+                      <button className="btn small" onClick={() => (rec ? go('race', { eventId: ev.id, series: ev.series }) : watchEvent(ev.id))}>{rec ? 'Result' : 'Watch'}</button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="muted">No events this week.</p>
+          )}
+        </section>
+
+        <section className="card">
+          <h2>Leaders</h2>
+          <div className="tblwrap">
+            <table className="tbl">
+              <thead><tr><th>Series</th><th>Leader</th><th className="num">Pts</th><th className="num">Wins</th></tr></thead>
+              <tbody>
+                {SERIES.map((x) => {
+                  const l = s.ledgers[x].driver;
+                  const top = Object.values(l.comps).filter((c) => c.eligible).sort((a, b) => b.points - a.points)[0];
+                  return (
+                    <tr key={x} className="clickable" onClick={() => { setUi({ series: x }); go('standings', { series: x }); }}>
+                      <td>{seriesName(s, ds, x)}</td>
+                      <td>{top ? <>{top.name} #{top.number}</> : '—'}</td>
+                      <td className="num">{top?.points ?? 0}</td>
+                      <td className="num">{top?.wins ?? 0}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="card">
+          <h2>Recent results</h2>
+          {recent.length ? (
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0 }} className="stack">
+              {recent.map(({ r, ev }) => {
+                const w = r.result.cars[0];
+                const e = s.entries[w.entryId];
+                return (
+                  <li key={ev.id} className="row">
+                    <span className="chip">{SERIES_SHORT[ev.series]}</span>
+                    <a href="#" onClick={(x) => { x.preventDefault(); go('race', { eventId: ev.id, series: ev.series }); }}>{ev.name}</a>
+                    <span className="small">— <NumChip number={w.number} livery={e?.livery} /> {s.drivers[w.driverId]?.name}</span>
+                    {r.influence.length ? <span className="chip warn" title={r.influence.join(' ')}>edited</span> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="muted">No races yet. Use the time controls to start the season.</p>
+          )}
+        </section>
+
+        {s.mode === 'gm' && s.playerOrgId ? <GMSummary /> : null}
+
+        <section className="card">
+          <h2>Likely retirements</h2>
+          {retiring.length ? (
+            <ul className="small">
+              {retiring.map((d) => (
+                <li key={d.id}>
+                  <DriverLink id={d.id} /> — age {d.age}, retires at {d.retirementAge} <span className="muted">({d.basis.retirement})</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">No active driver reaches retirement age this offseason.</p>
+          )}
+        </section>
+      </div>
+      <p className="tiny muted" style={{ marginTop: '1rem' }}>
+        Atomic commands: every action either fully commits or leaves the career unchanged. {s.mode === 'gm' ? '' : 'Watch mode: all organizations are AI-run.'}
+        <button className="btn small ghost" onClick={() => atomic(() => {}, { checkpoint: 'Manual checkpoint' }).then(() => notify('Checkpoint saved.'))}>Save checkpoint</button>
+      </p>
+    </>
+  );
+}
+
+function GMSummary() {
+  const { state, go } = useStore();
+  const s = state!;
+  const org = s.orgs[s.playerOrgId!];
+  const unread = s.inbox.filter((m) => !m.read).length;
+  return (
+    <section className="card">
+      <h2>{org.name}</h2>
+      <div className="grid cols-3">
+        <div className="kpi"><span className="small muted">Cash</span><b>{money(org.cash)}</b></div>
+        <div className="kpi"><span className="small muted">Season budget</span><b>{money(org.seasonBudget)}</b></div>
+        <div className="kpi"><span className="small muted">Inbox</span><b>{unread} new</b></div>
+      </div>
+      <div className="row" style={{ marginTop: '.6rem' }}>
+        <button className="btn small" onClick={() => go('office')}>Office</button>
+        <button className="btn small" onClick={() => go('sponsors')}>Sponsors ({s.gm.sponsorOffers.length} offers)</button>
+        <button className="btn small" onClick={() => go('rd')}>R&D</button>
+      </div>
+    </section>
+  );
+}
+
+function OffseasonPanel() {
+  const { ds, state, atomic, notify, go, mutate } = useStore();
+  const s = state!;
+  const o = s.offseason!;
+  const run = async () => {
+    const label = OFFSEASON_LABEL[o.step];
+    const err = await atomic((d) => { advanceOffseason(d, ds); }, { checkpoint: `Before offseason: ${label}` });
+    if (err) notify(err);
+    else notify(o.step === 'confirm' ? `Welcome to ${s.year + 1}.` : `${label} complete.`);
+  };
+  const faRound = () => {
+    const err = mutate((x) => runFreeAgencyRound(x, ds));
+    if (err) notify(err);
+  };
+  const open = openings(s);
+  return (
+    <>
+      <div className="page-title">
+        <div>
+          <h1>{s.year} Offseason</h1>
+          <div className="muted small">Steps run once each, in order. Saves resume at the current step.</div>
+        </div>
+      </div>
+      <div className="grid cols-2">
+        <section className="card">
+          <h2>Pipeline</h2>
+          <ol style={{ listStyle: 'none', padding: 0 }} className="stack">
+            {OFFSEASON_STEPS.map((st) => (
+              <li key={st} className="row">
+                <span className={`chip ${o.done[st] ? 'good' : st === o.step ? 'warn' : ''}`}>{o.done[st] ? 'done' : st === o.step ? 'current' : 'queued'}</span>
+                <span style={{ fontWeight: st === o.step ? 800 : 500 }}>{OFFSEASON_LABEL[st]}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="row">
+            <button className="btn primary" onClick={run}>{o.step === 'confirm' ? `Confirm and start ${s.year + 1}` : `Run: ${OFFSEASON_LABEL[o.step]}`}</button>
+            {o.step === 'free_agency' && !o.done.free_agency ? (
+              <button className="btn" onClick={faRound} disabled={!open.length}>Run one market round ({open.length} open seats)</button>
+            ) : null}
+          </div>
+          <p className="small muted">
+            {o.step === 'contracts' && 'Before running: extend or release your drivers on the Contracts screen. Transfers are open in the Editor.'}
+            {o.step === 'free_agency' && 'Make offers on the Contracts screen; AI teams bid for the same drivers each round. Running the step finishes the market and fills every seat.'}
+            {o.step === 'plan_next' && 'Sponsors renew by confidence; numbers and lineups are validated.'}
+            {o.step === 'confirm' && 'Starts the new running year with the same era rules and visuals.'}
+          </p>
+          <div className="row">
+            {s.mode === 'gm' ? <button className="btn small" onClick={() => go('contracts')}>Contracts & free agency</button> : null}
+            <button className="btn small" onClick={() => go('editor')}>Editor (transfers)</button>
+          </div>
+        </section>
+        <section className="card">
+          <h2>Offseason log</h2>
+          {o.log.length ? (
+            <ul className="small log" style={{ maxHeight: 420 }}>
+              {[...o.log].reverse().map((l, i) => <li key={i}>{l}</li>)}
+            </ul>
+          ) : (
+            <p className="muted">Nothing yet.</p>
+          )}
+        </section>
+        {s.history.length && s.history[s.history.length - 1].year === s.year ? (
+          <section className="card">
+            <h2>{s.year} champions</h2>
+            <ul className="small">
+              {SERIES.map((x) => {
+                const h = s.history[s.history.length - 1];
+                return <li key={x}><b>{h.seriesNames[x]}</b>: {h.champions[x].driver?.name ?? '—'} (driver) · {h.champions[x].owner?.name ?? '—'} (owner)</li>;
+              })}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+    </>
+  );
+}

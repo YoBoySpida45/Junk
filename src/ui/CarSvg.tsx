@@ -1,0 +1,151 @@
+import React, { useId } from 'react';
+import { Livery, luminance, NumberArt, SeriesId } from '../engine';
+
+export type CarView = 'top' | 'left' | 'right';
+
+interface Props {
+  number: string;
+  livery: Livery;
+  series: SeriesId;
+  view: CarView;
+  art?: NumberArt | null;
+  width?: number;
+  title?: string;
+}
+
+const NUM_FONT = "Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Black', sans-serif";
+
+function panelColors(livery: Livery, art?: NumberArt | null) {
+  if (!art || art.contrast === 'auto') return null;
+  return art.contrast === 'light' ? '#ffffff' : '#111111';
+}
+
+/** Number panel: uploaded artwork (scaled/offset, clipped) or outlined text. */
+function NumberMark({ number, livery, art, cx, cy, w, h, clipId }: { number: string; livery: Livery; art?: NumberArt | null; cx: number; cy: number; w: number; h: number; clipId: string }) {
+  const panel = panelColors(livery, art);
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+  if (art) {
+    const iw = w * art.scale;
+    const ih = h * art.scale;
+    return (
+      <g>
+        <clipPath id={clipId}>
+          <rect x={x} y={y} width={w} height={h} rx={h * 0.12} />
+        </clipPath>
+        {panel ? <rect x={x} y={y} width={w} height={h} rx={h * 0.12} fill={panel} /> : null}
+        <image
+          href={art.dataUrl}
+          x={cx - iw / 2 + (art.offsetX / 100) * w}
+          y={cy - ih / 2 + (art.offsetY / 100) * h}
+          width={iw}
+          height={ih}
+          preserveAspectRatio="xMidYMid meet"
+          clipPath={`url(#${clipId})`}
+        />
+      </g>
+    );
+  }
+  const len = Math.max(1, number.length);
+  const fs = Math.min(h * 0.92, (w * 1.55) / len);
+  // Outlined number: stroke drawn under the fill for legibility on any paint.
+  const strokeW = Math.max(1.2, fs * 0.09);
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx={h * 0.16} fill={luminance(livery.primary) > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.10)'} />
+      <text
+        x={cx}
+        y={cy + fs * 0.35}
+        textAnchor="middle"
+        fontFamily={NUM_FONT}
+        fontWeight={900}
+        fontSize={fs}
+        fill={livery.numberFill}
+        stroke={livery.numberStroke}
+        strokeWidth={strokeW}
+        strokeLinejoin="round"
+        paintOrder="stroke fill"
+        style={{ fontStretch: 'condensed' }}
+      >
+        {number}
+      </text>
+    </g>
+  );
+}
+
+function SideBody({ livery, truck }: { livery: Livery; truck: boolean }) {
+  if (truck) {
+    // Pickup silhouette: tall cab, flat bed.
+    return (
+      <g>
+        <path d="M8 66 L8 46 Q10 38 22 36 L70 34 L92 12 Q96 8 104 8 L150 8 Q156 8 158 14 L160 34 L226 34 Q234 35 234 44 L234 66 Z" fill={livery.primary} stroke="#111" strokeWidth={2} />
+        <path d="M98 14 L148 14 L150 32 L82 34 Z" fill="#1c2733" opacity={0.85} />
+        <rect x={160} y={30} width={70} height={6} fill={livery.secondary} />
+        <path d="M8 56 L234 56 L234 66 L8 66 Z" fill={livery.secondary} />
+        <path d="M8 50 L234 50 L234 53 L8 53 Z" fill={livery.accent} />
+      </g>
+    );
+  }
+  return (
+    <g>
+      <path d="M6 64 L6 50 Q8 42 22 40 L72 36 Q86 20 112 16 L150 16 Q170 18 186 34 L222 38 Q234 40 236 50 L236 64 Z" fill={livery.primary} stroke="#111" strokeWidth={2} />
+      <path d="M90 33 Q104 22 118 21 L150 21 Q162 22 174 33 Z" fill="#1c2733" opacity={0.85} />
+      <path d="M6 56 L236 56 L236 64 L6 64 Z" fill={livery.secondary} />
+      <path d="M6 50 L236 50 L236 53 L6 53 Z" fill={livery.accent} />
+      <rect x={224} y={33} width={12} height={5} fill="#111" />
+    </g>
+  );
+}
+
+export function CarSvg({ number, livery, series, view, art, width = 220, title }: Props) {
+  const uid = useId().replace(/:/g, '');
+  const truck = series === 'TRUCK';
+  const label = title ?? `#${number} ${truck ? 'truck' : 'car'}, ${view === 'top' ? 'roof' : view === 'left' ? 'left door' : 'right door'} view`;
+  if (view === 'top') {
+    return (
+      <svg viewBox="0 0 110 230" width={width * 0.5} role="img" aria-label={label}>
+        <title>{label}</title>
+        <rect x={10} y={8} width={90} height={214} rx={truck ? 10 : 26} fill={livery.primary} stroke="#111" strokeWidth={2} />
+        {truck ? <rect x={16} y={130} width={78} height={84} rx={4} fill={livery.secondary} stroke="#111" strokeWidth={1} /> : null}
+        <rect x={50} y={8} width={10} height={214} fill={livery.accent} opacity={0.9} />
+        <path d={truck ? 'M20 40 L90 40 L86 62 L24 62 Z' : 'M22 56 L88 56 L82 80 L28 80 Z'} fill="#1c2733" opacity={0.85} />
+        <path d={truck ? 'M24 118 L86 118 L88 126 L22 126 Z' : 'M28 160 L82 160 L88 180 L22 180 Z'} fill="#1c2733" opacity={0.85} />
+        <NumberMark number={number} livery={livery} art={art} cx={55} cy={truck ? 90 : 120} w={66} h={truck ? 44 : 64} clipId={`${uid}t`} />
+      </svg>
+    );
+  }
+  const flip = view === 'right';
+  return (
+    <svg viewBox="0 0 242 82" width={width} role="img" aria-label={label}>
+      <title>{label}</title>
+      <g transform={flip ? 'translate(242,0) scale(-1,1)' : undefined}>
+        <SideBody livery={livery} truck={truck} />
+        <circle cx={52} cy={64} r={14} fill="#151515" />
+        <circle cx={52} cy={64} r={6} fill="#999" />
+        <circle cx={190} cy={64} r={14} fill="#151515" />
+        <circle cx={190} cy={64} r={6} fill="#999" />
+      </g>
+      {/* Door number is drawn unmirrored so it reads correctly on both sides. */}
+      <NumberMark number={number} livery={livery} art={art} cx={truck ? 124 : 124} cy={truck ? 46 : 45} w={truck ? 62 : 66} h={truck ? 26 : 26} clipId={`${uid}s`} />
+    </svg>
+  );
+}
+
+export function CarViews({ number, livery, series, art }: { number: string; livery: Livery; series: SeriesId; art?: NumberArt | null }) {
+  return (
+    <div className="carviews">
+      <figure>
+        <CarSvg number={number} livery={livery} series={series} view="left" art={art} width={220} />
+        <figcaption>Left door</figcaption>
+      </figure>
+      <figure>
+        <CarSvg number={number} livery={livery} series={series} view="top" art={art} width={150} />
+        <figcaption>Roof</figcaption>
+      </figure>
+      <figure>
+        <CarSvg number={number} livery={livery} series={series} view="right" art={art} width={220} />
+        <figcaption>Right door</figcaption>
+      </figure>
+    </div>
+  );
+}

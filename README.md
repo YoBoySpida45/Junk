@@ -15,7 +15,7 @@ npm install
 npm run dev          # development server at http://localhost:5173
 npm run build        # type check (tsc -b) + production build into dist/
 npm run preview      # serve the production build at http://localhost:4173
-npm test             # Vitest engine and acceptance suite (37 tests)
+npm test             # Vitest engine and acceptance suite (39 tests)
 npm run typecheck    # type check only
 ```
 
@@ -209,6 +209,8 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
   - Number art is by [BIG EVIL Racing + Designs](https://bigevilracing.com/) (Chad Mikosz and contributors), licensed [CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/).
   - Each kit's number layers are rendered as drawn. The kit's preview background and watermark layers are hidden.
   - The images are in `public/ber/`, listed in `src/data/ber-numbers.json`. `scripts/ber-numbers/` rebuilds them.
+  - 517 of the 520 kits the CSV links are bundled (about 5.4 MB of WebP). Three were left out after visual review because their layers did not render cleanly: 318 (#21 Wood Brothers), 1305 (#82 Empire Racing) and 680 (#75 Norm Benning).
+  - Multi-number packs and digit sets (titles without a `#N`) are never put on a car, and a kit is used only when its number matches the car's.
   - Credits appear in Rosters → Numbers, on each car's card and in History → Data details.
   - Some CSV matches are the same team and number from another season or series (the match type is shown).
 

@@ -280,6 +280,12 @@ textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; f
 .mode-dark.series-TRUCK { --series: #ff9d3a; --series-text: #150a00; }
 .mode-dark.series-ARCA { --series: #8197ff; --series-text: #070b24; }
 .mode-dark .chip { color: var(--text); }
+.mode-dark .chip.series { color: var(--series-text); }
+.mode-dark .chip.good { background: #12351f; color: #8fe0a8; border-color: #23633a; }
+.mode-dark .chip.warn { background: #3a2a08; color: #ffd27a; border-color: #6e5114; }
+.mode-dark .chip.bad { background: #3d1414; color: #ff9d9d; border-color: #742626; }
+.mode-dark .chip.fict { background: #2a1f45; color: #cdb8ff; border-color: #4d3a80; }
+.mode-dark .chip.sim { background: #10284a; color: #a9cbff; border-color: #24497e; }
 .mode-dark .muted { color: var(--muted); }
 .mode-dark .tbl tr.mine td { background: color-mix(in srgb, var(--series) 18%, transparent); }
 html.root-dark, html.root-dark body { background: #0b0e13; }

@@ -208,9 +208,9 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
 - **Car numbers.** Cars whose CSV entry links a BIG EVIL Racing number kit (`ber_asset_url`) show that kit's number:
   - Number art is by [BIG EVIL Racing + Designs](https://bigevilracing.com/) (Chad Mikosz and contributors), licensed [CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/).
   - Each kit's number layers are rendered as drawn. The kit's preview background and watermark layers are hidden.
-  - The images are in `public/ber/`, listed in `src/data/ber-numbers.json`. `scripts/ber-numbers/` rebuilds them.
-  - 517 of the 520 kits the CSV links are bundled (about 5.4 MB of WebP). Three were left out after visual review because their layers did not render cleanly: 318 (#21 Wood Brothers), 1305 (#82 Empire Racing) and 680 (#75 Norm Benning).
-  - Multi-number packs and digit sets (titles without a `#N`) are never put on a car, and a kit is used only when its number matches the car's.
+  - The images are packed unchanged into six sprite sheets in `public/ber/` (about 4.1 MB of WebP). `src/data/ber-numbers.json` records where each kit sits. `scripts/ber-numbers/` rebuilds them.
+  - 513 of the 520 kits the CSV links are bundled. Three were left out after visual review because their layers did not render cleanly: 318 (#21 Wood Brothers), 1305 (#82 Empire Racing) and 680 (#75 Norm Benning).
+  - Four multi-number packs and digit sets (titles without a `#N`) are not bundled, because they cannot go on a single car. A kit is used only when its number matches the car's.
   - Credits appear in Rosters → Numbers, on each car's card and in History → Data details.
   - Some CSV matches are the same team and number from another season or series (the match type is shown).
 

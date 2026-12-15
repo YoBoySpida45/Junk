@@ -16,5 +16,5 @@ pip install psd-tools scipy
 (cd scripts/ber-numbers && npm install --no-save node-unrar-js@2.0.2)
 python3 -I scripts/ber-numbers/list_assets.py
 python3 -I scripts/ber-numbers/fetch.py        # sequential, resumable; writes work/out
-python3 -I scripts/ber-numbers/install.py      # copies to public/ber + src/data/ber-numbers.json
+python3 -I scripts/ber-numbers/install.py      # packs sprite sheets into public/ber + src/data/ber-numbers.json
 ```

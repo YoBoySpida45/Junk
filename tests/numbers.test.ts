@@ -14,7 +14,13 @@ describe('BIG EVIL Racing number kits', () => {
         const ents = Object.values(s.entries).filter((e) => e.active && e.series === series);
         const withKit = ents.filter((e) => berArtFor(e));
         expect(withKit.length, `${era} ${series}`).toBeGreaterThan(0);
-        for (const e of withKit) expect(berArtFor(e)!.href).toBe(`./ber/${berIdFromUrl(e.ber!.url)}.webp`);
+        for (const e of withKit) {
+          const a = berArtFor(e)!;
+          expect(a.id).toBe(berIdFromUrl(e.ber!.url));
+          expect(a.href).toMatch(/^\.\/ber\/sheet-\d+\.webp$/);
+          expect(a.x + a.w).toBeLessThanOrEqual(a.sheetW);
+          expect(a.y + a.h).toBeLessThanOrEqual(a.sheetH);
+        }
       }
     }
   });

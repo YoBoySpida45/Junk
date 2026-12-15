@@ -9,14 +9,25 @@ import manifest from '../data/ber-numbers.json';
 
 export interface BerArt {
   id: string;
+  /** Sprite sheet holding this kit, and the sheet's size. */
   href: string;
+  sheetW: number;
+  sheetH: number;
+  /** The kit's cell inside the sheet. */
+  x: number;
+  y: number;
   w: number;
   h: number;
   title: string;
   url: string;
 }
 
-const M = manifest as Record<string, { w: number; h: number; title: string; url: string }>;
+interface Manifest {
+  sheets: [number, number][];
+  kits: Record<string, { s: number; x: number; y: number; w: number; h: number; title: string; url: string }>;
+}
+const MAN = manifest as unknown as Manifest;
+const M = MAN.kits ?? {};
 export const BER_COUNT = Object.keys(M).length;
 export const BER_CREDIT = 'Number art: BIG EVIL Racing + Designs (bigevilracing.com), CC BY-NC-ND 3.0';
 export const BER_LICENSE_URL = 'https://creativecommons.org/licenses/by-nc-nd/3.0/';
@@ -35,7 +46,8 @@ export function berArtFor(e: Pick<Entry, 'number' | 'ber' | 'historical'>): BerA
   // team packs without a number in the title use the generated style.
   const kitNumber = /#\s*([0-9]{1,3})\b/.exec(rec.title)?.[1] ?? null;
   if (kitNumber !== e.number) return null;
-  return { id, href: `./ber/${id}.webp`, w: rec.w, h: rec.h, title: rec.title, url: rec.url };
+  const [sheetW, sheetH] = MAN.sheets[rec.s];
+  return { id, href: `./ber/sheet-${rec.s}.webp`, sheetW, sheetH, x: rec.x, y: rec.y, w: rec.w, h: rec.h, title: rec.title, url: rec.url };
 }
 
 // Viewer preference: BER kits where available, or the original styles everywhere.

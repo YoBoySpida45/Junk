@@ -15,7 +15,7 @@ npm install
 npm run dev          # development server at http://localhost:5173
 npm run build        # type check (tsc -b) + production build into dist/
 npm run preview      # serve the production build at http://localhost:4173
-npm test             # Vitest engine and acceptance suite (63 tests)
+npm test             # Vitest engine and acceptance suite (84 tests)
 npm run typecheck    # type check only
 ```
 
@@ -121,6 +121,30 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
 
 **Drivers and free agents.** A driver who races in more than one series is one person: rows that share a `driver_id`, or the same name under another id, become one driver, and the editor will not rename a driver onto another's name. Free agents are active drivers without a ride: during the season nobody in a car (full-time or as a guest) is listed, and in the offseason nobody already placed in a seat for next season is listed.
 
+**Rules follow the year.** A career keeps its start year for history, but the rules come from the latest rules year reached (2008, 2012, 2016, 2019, 2026). In the offseason before such a year, the next season switches to that year's points format, series names, calendar length and grid size. For example, a 2019 start reaching 2026 moves Cup to the cumulative Chase and the series to "NASCAR Cup Series" and "NASCAR O'Reilly Auto Parts Series"; a 2008 start reaching 2012 gets the wild-card Chase. A shrinking grid closes the weakest AI entries, and their drivers become free agents; a growing grid adds fictional entrants. Player entries are never cut. The inbox, the top bar ("2026 · 2026 rules") and the offseason log say what changed. Past seasons keep the rules they were run under.
+
+**Driver market.**
+- **The ladder.** Drivers move up one series at a time: ARCA → Truck → O'Reilly → Cup. Skipping a series needs a rating at or above that series' median, and nobody jumps from ARCA to Cup. Generated prospects start in ARCA and Truck.
+- **Team preference.** Each seat has a tier from equipment, budget and reputation. Better teams want better drivers, keep the ones who meet that level, and replace those well below it. About one hire in six is a gamble on youth or potential instead.
+- **Moves between teams.** In free agency, AI teams also go after drivers already signed elsewhere for next season:
+  - promotions inside a team (free);
+  - step-ups from a lower series;
+  - same-series transfers to a better car, Cup to Cup included.
+
+  The buying team pays the old team a buyout.
+- **Your buyouts.** GMs see these moves in Contracts → Free agency → *Buyouts and promotions*. Pick any of your seats; if it is already filled for next season, the current driver is released (guaranteed money is paid) and joins the free agents.
+- **Moves card.** Every move appears in the offseason's *Driver moves* card.
+- **Series gaps.** The rating gap between series is calibrated from drivers the CSV rates in two series: O'Reilly ratings are worth about 7 fewer Cup points, Truck 12 and ARCA 20.
+
+**Development.** Ratings follow an age curve:
+- **Growth (up to about 26).** Young drivers grow fastest, scaled by potential headroom, development rate, team training and seat time.
+- **Prime.** A flat stretch around each driver's peak age.
+- **Decline.** Losses steepen after 40 and hit qualifying and raw pace before racecraft.
+- **Form.** A season that beat the driver's rating adds growth; a poor one costs a little.
+- **Surprises.** Young drivers occasionally break out or stall.
+
+The driver page shows each year's change and the reasons behind it.
+
 ## How it is built
 
 - `src/engine/` is pure TypeScript with no React. Its main modules:
@@ -182,6 +206,14 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
     - retirements happen
     - every seat is filled
     - car numbers stay unique
+- **Rules years**
+  - 2008→2012, 2016→2019 and 2019→2026 roll-ins switch the points format, series names, calendar and grid size, with every seat filled
+- **Driver market and development**
+  - no prospect or ARCA driver reaches Cup, in any era
+  - better cars end up with better drivers
+  - transfers (Cup to Cup included) and buyouts move money between teams, and nobody moves down a series by transfer
+  - GM buyouts work for open and for filled seats
+  - young drivers grow, drivers in their prime hold, veterans decline, and veterans lose qualifying faster than racecraft
 - **Editor**
   - transfers are refused in season and allowed in the offseason, both in validation and in the state command
   - driver and team edits apply
@@ -210,6 +242,7 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
   - find driver points
   - sign a sponsor
   - apply a driver edit in the editor
+- GM offseason (desktop and phone): ran the offseason through free agency, bought out a driver from Contracts → Free agency, and checked the Driver moves card.
 - At 360px wide, no screen scrolls sideways: start, home, calendar, race, standings, rosters, history, editor, saves.
 - No console errors in any of these runs.
 
@@ -223,7 +256,7 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
 - **Car numbers.** BIG EVIL Racing numbers are the default everywhere a number appears (tables, the track map, car views); Rosters → Numbers can switch back to the app's own number styles. Cars whose CSV entry links a BIG EVIL Racing number kit (`ber_asset_url`) show that kit's number:
   - Number art is by [BIG EVIL Racing + Designs](https://bigevilracing.com/) (Chad Mikosz and contributors), licensed [CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/).
   - Each kit's number layers are rendered as drawn. The kit's preview background and watermark layers are hidden.
-  - The images are packed unchanged into six sprite sheets in `public/ber/` (about 4.1 MB of WebP). `src/data/ber-numbers.json` records where each kit sits. `scripts/ber-numbers/` rebuilds them.
+  - The images are packed unchanged into eight sprite sheets in `public/ber/` (about 4.0 MB of WebP), with 32px gutters between kits so no neighbouring number bleeds into a chip. Each kit is drawn clipped to its own cell. `src/data/ber-numbers.json` records where each kit sits. `scripts/ber-numbers/` rebuilds them.
   - 513 of the 520 kits the CSV links are bundled. Three were left out after visual review because their layers did not render cleanly: 318 (#21 Wood Brothers), 1305 (#82 Empire Racing) and 680 (#75 Norm Benning).
   - Four multi-number packs and digit sets (titles without a `#N`) are not bundled, because they cannot go on a single car. A kit is used only when its number matches the car's.
   - Credits appear in Rosters → Numbers, on each car's card and in History → Data details.
@@ -246,5 +279,5 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
 - **2016 has no stage racing**, per the rules rows. The 2016 O'Reilly Dash 4 Cash bonus is not simulated.
 - **ARCA points go to the starting driver and the entry**, and part-time entries are flagged.
 - **Drivers can run in several series.** Driver points follow each era's declaration rules, and owner points are always by entry.
-- **Retirement ages.** The CSV value is used, with one correction. Under `historical_last_regular_campaign_proxy` the CSV gives the age of a driver's last full-time season in real life, which is usually a lost ride rather than a retirement (e.g. Tyler Dippel at 19). Where that proxy is under 38, the sim replaces it with a seeded estimate of 38–45, at least four seasons away. Rides are still lost through the simulated contract market. The driver page shows the CSV value next to the estimate. Announced retirements, deceased drivers and proxies of 38 or more keep the CSV value. Older saves are migrated once (save version 4). Save version 5 adds season points (rebuilt from race receipts when an older save loads) and how each postseason driver qualified. Retirement ages set in the editor are kept. Likely retirements are shown to GMs before the offseason.
+- **Retirement ages.** The CSV value is used, with one correction. Under `historical_last_regular_campaign_proxy` the CSV gives the age of a driver's last full-time season in real life, which is usually a lost ride rather than a retirement (e.g. Tyler Dippel at 19). Where that proxy is under 38, the sim replaces it with a seeded estimate of 38–45, at least four seasons away. Rides are still lost through the simulated contract market. The driver page shows the CSV value next to the estimate. Announced retirements, deceased drivers and proxies of 38 or more keep the CSV value. Older saves are migrated once (save version 4). Save version 5 adds season points (rebuilt from race receipts when an older save loads) and how each postseason driver qualified. Save version 6 adds the rules year (older saves use their start year). Retirement ages set in the editor are kept. Likely retirements are shown to GMs before the offseason.
 - **Rating changes over time are simulated** from the CSV's development and decline rates and potential. Ratings in other series are derived and labeled "derived".

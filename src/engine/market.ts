@@ -108,14 +108,14 @@ export interface TransferCheck {
 }
 
 /** Validates moving a driver who is signed elsewhere for next season into an open seat. */
-export function checkTransfer(state: CareerState, toEntryId: string, driverId: string, salary: number, opts: { byPlayer?: boolean } = {}): TransferCheck {
+export function checkTransfer(state: CareerState, toEntryId: string, driverId: string, salary: number, opts: { byPlayer?: boolean; ignoreOccupant?: boolean; extraCost?: number } = {}): TransferCheck {
   const fail = (reason: string): TransferCheck => ({ ok: false, reason, fee: 0, from: undefined, promotion: false });
   const o = state.offseason;
   if (state.phase !== 'offseason' || !o?.done.contracts || o.done.free_agency) return fail('Transfers happen in the offseason market, after contract review.');
   const to = state.entries[toEntryId];
   const d = state.drivers[driverId];
   if (!to?.active) return fail('Choose an active entry.');
-  if (to.nextYearDriverId) return fail(`#${to.number} already has a driver for next season.`);
+  if (to.nextYearDriverId && !opts.ignoreOccupant) return fail(`#${to.number} already has a driver for next season.`);
   if (!d || d.retired) return fail('Driver unavailable.');
   if (d.age < MIN_AGE[to.series]) return fail(`${d.name} is too young for this series.`);
   const from = nextSeasonEntry(state, d.id);
@@ -131,7 +131,7 @@ export function checkTransfer(state: CareerState, toEntryId: string, driverId: s
   const org = state.orgs[to.orgId];
   if (salary < ECON[to.series].salaryMin) return fail(`Minimum salary in this series is ${ECON[to.series].salaryMin}K.`);
   if (salary < c.salary * 0.9 && LEVEL[to.series] <= LEVEL[from.series]) return fail(`${d.name} earns ${c.salary}K now and wants at least that.`);
-  if (org.cash - fee - salary * 0.25 < -0.25 * org.seasonBudget) return fail(`Budget limit: the buyout of ${fee}K plus salary is more than ${org.name} can commit.`);
+  if (org.cash - fee - (opts.extraCost ?? 0) - salary * 0.25 < -0.25 * org.seasonBudget) return fail(`Budget limit: the buyout of ${fee}K plus salary is more than ${org.name} can commit.`);
   return { ok: true, reason: null, fee, from, promotion };
 }
 

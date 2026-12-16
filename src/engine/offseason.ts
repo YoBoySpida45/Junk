@@ -11,7 +11,7 @@ import { standings } from './scoring';
 import { seasonComplete } from './season';
 import { CareerState, eraForYear, FAOffer, OFFSEASON_STEPS, OffseasonStep, SeasonHistory, StandingRow } from './state';
 import { Contract, Driver, Entry, NATIONAL, SERIES, SeriesId, SKILL_KEYS, SKILL_WEIGHTS } from './types';
-import { aiCandidates, expectedOvr, LEVEL, offerSalary, seatQuality, seatTier, seriesOvrs, transferDriver, wantsMove, ladderAllows } from './market';
+import { aiCandidates, checkTransfer, expectedOvr, LEVEL, offerSalary, seatQuality, seatTier, seriesOvrs, transferDriver, wantsMove, ladderAllows } from './market';
 import { addContract, addFictionalEntrant, makeFictionalDriver, ratingNorm, prepareSeason, seedSponsors } from './world';
 import { formatLabel, ruleProfile } from './rules';
 
@@ -348,8 +348,7 @@ export function releaseDriver(state: CareerState, contractId: string): string | 
   if (state.phase !== 'offseason') return 'Releases happen in the offseason.';
   const org = state.orgs[c.orgId];
   const d = state.drivers[c.driverId];
-  const guaranteedYears = Math.max(0, c.endYear - state.year);
-  const buyout = c.guaranteed && guaranteedYears > 0 ? Math.round(c.salary * 0.5 * guaranteedYears) : 0;
+  const buyout = releaseCost(state, c);
   if (buyout && org.cash - buyout < -0.25 * org.seasonBudget) return `Buyout of ${buyout}K exceeds the team's credit limit.`;
   if (buyout) post(state, org, `release:${c.id}`, 'Buyout', -buyout, `Released ${d.name} (guaranteed deal)`);
   c.endYear = state.year;
@@ -576,11 +575,33 @@ export function transferAsk(state: CareerState, entryId: string, driverId: strin
   return Math.max(ECON[e.series].salaryMin, Math.round(salaryFor(e.series, driverOvr(d, e.series))), Math.round((cur?.salary ?? 0) * 1.05));
 }
 
-/** GM: buy a driver out of another team's seat (or promote one of your own) into an open seat of yours. */
+/** The cost of releasing a contract now: half the guaranteed salary still owed. */
+export function releaseCost(state: CareerState, c: Contract): number {
+  const guaranteedYears = Math.max(0, c.endYear - state.year);
+  return c.guaranteed && guaranteedYears > 0 ? Math.round(c.salary * 0.5 * guaranteedYears) : 0;
+}
+
+/**
+ * GM: buy a driver out of another team's seat (or promote one of your own) into
+ * one of your seats. If the seat already has a driver for next season, that
+ * driver is released first (paying any guaranteed money) and joins the free agents.
+ */
 export function buyOutDriver(state: CareerState, ds: Dataset, entryId: string, driverId: string, salary: number, years: number): string | null {
   const e = state.entries[entryId];
-  if (!e || !isPlayerOrg(state, e.orgId)) return 'Choose one of your open seats.';
+  if (!e || !isPlayerOrg(state, e.orgId)) return 'Choose one of your seats.';
   if (state.offseason?.step !== 'free_agency') return 'Buyouts happen during free agency.';
+  const occupant = e.nextYearDriverId ? contractFor(state, e.nextYearDriverId, state.year + 1) : undefined;
+  const extraCost = occupant && occupant.orgId === e.orgId ? releaseCost(state, occupant) : 0;
+  const chk = checkTransfer(state, entryId, driverId, salary, { byPlayer: true, ignoreOccupant: true, extraCost });
+  if (!chk.ok) return chk.reason;
+  if (e.nextYearDriverId) {
+    if (!occupant || occupant.orgId !== e.orgId) e.nextYearDriverId = null;
+    else {
+      const err = releaseDriver(state, occupant.id);
+      if (err) return err;
+      e.nextYearDriverId = null;
+    }
+  }
   return transferDriver(state, ds, (f) => signForNextYear(state, ds, f as FAOffer), entryId, driverId, salary, Math.max(1, Math.min(4, Math.round(years))), { byPlayer: true });
 }
 

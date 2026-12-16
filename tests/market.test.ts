@@ -7,6 +7,7 @@ import {
   driverLevel,
   driverOvr,
   enterOffseason,
+  extendContract,
   ladderAllows,
   LEVEL,
   openings,
@@ -125,5 +126,32 @@ describe('driver market', () => {
     }
     // The same driver cannot be moved twice, and AI teams never poach the player's drivers.
     expect(buyOutDriver(s, ds, seat.id, target.id, 999, 1)).toBeTruthy();
+  });
+
+  it('a GM can buy a driver out into a filled seat, releasing the current driver', () => {
+    const s = createCareer(ds, { era: 2019, mode: 'gm', seed: 5, playerOrgId: 'org-richardchildressracing' });
+    simTo(s, ds, { label: 'end', eventId: null, series: null });
+    enterOffseason(s);
+    s.orgs[s.playerOrgId!].cash += 50000;
+    // Re-sign the Cup driver so the seat is filled for next season.
+    const cupSeat = Object.values(s.entries).find((e) => e.active && e.series === 'CUP' && e.orgId === s.playerOrgId && e.driverId)!;
+    const cur = Object.values(s.contracts).find((c) => c.driverId === cupSeat.driverId && c.orgId === s.playerOrgId && c.role === 'full_time')!;
+    if (cur.endYear <= s.year) expect(extendContract(s, cur.id, 2, 20000)).toBeNull();
+    while (s.offseason!.step !== 'free_agency') advanceOffseason(s, ds);
+    const seat = Object.values(s.entries).find((e) => e.active && e.orgId === s.playerOrgId && e.nextYearDriverId)!;
+    expect(seat).toBeTruthy();
+    const old = seat.nextYearDriverId!;
+    const ask = (id: string) => transferAsk(s, seat.id, id);
+    // Without replacing, the seat is taken.
+    const target = Object.values(s.entries)
+      .filter((e) => e.active && e.nextYearDriverId && e.orgId !== s.playerOrgId)
+      .map((e) => s.drivers[e.nextYearDriverId!])
+      .find((d) => checkTransfer(s, seat.id, d.id, ask(d.id), { byPlayer: true, ignoreOccupant: true }).ok)!;
+    expect(target).toBeTruthy();
+    expect(checkTransfer(s, seat.id, target.id, ask(target.id), { byPlayer: true }).ok).toBe(false);
+    expect(buyOutDriver(s, ds, seat.id, target.id, ask(target.id), 2)).toBeNull();
+    expect(seat.nextYearDriverId).toBe(target.id);
+    expect(s.offseason!.released).toContain(old);
+    expect(Object.values(s.entries).some((e) => e.nextYearDriverId === old)).toBe(false);
   });
 });

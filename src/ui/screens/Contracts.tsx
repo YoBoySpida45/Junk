@@ -225,7 +225,7 @@ function FreeAgency() {
           </div>
         </section>
       ) : null}
-      {entry && open.length ? <TransferMarket entry={entry} /> : null}
+      <TransferMarket defaultEntryId={entry?.id} />
       <section className="card">
         <h2>Your offers</h2>
         <OfferList offers={o.offers.filter((f) => f.byPlayer)} />
@@ -235,30 +235,45 @@ function FreeAgency() {
 }
 
 /** Drivers signed elsewhere for next season who would move to this seat, with the buyout it costs. */
-function TransferMarket({ entry }: { entry: Entry }) {
+function TransferMarket({ defaultEntryId }: { defaultEntryId?: string }) {
   const { ds, state, mutate, notify } = useStore();
   const s = state!;
+  const mine = orgEntries(s, s.playerOrgId!).filter((e) => e.active);
+  const [entryId, setEntry] = useState<string>(defaultEntryId ?? mine[0]?.id ?? '');
+  const entry: Entry | undefined = s.entries[entryId] ?? mine[0];
+  const occupant = entry?.nextYearDriverId ? s.drivers[entry.nextYearDriverId] : undefined;
   const [years, setYears] = useState(2);
   const rows = useMemo(() => {
     const out: { d: Driver; from: Entry; ask: number; fee: number; promotion: boolean }[] = [];
+    if (!entry) return out;
     for (const from of Object.values(s.entries)) {
       if (!from.active || !from.nextYearDriverId || from.id === entry.id) continue;
       const d = s.drivers[from.nextYearDriverId];
       if (!d) continue;
       const ask = transferAsk(s, entry.id, d.id);
-      const chk = checkTransfer(s, entry.id, d.id, ask, { byPlayer: true });
+      const chk = checkTransfer(s, entry.id, d.id, ask, { byPlayer: true, ignoreOccupant: true });
       if (chk.ok) out.push({ d, from, ask, fee: chk.fee, promotion: chk.promotion });
     }
     return out.sort((a, b) => driverOvr(b.d, entry.series) - driverOvr(a.d, entry.series)).slice(0, 40);
   }, [s, entry]);
+  if (!entry) return null;
   return (
     <section className="card">
-      <h2>Buyouts and promotions for #{entry.number}</h2>
+      <h2>Buyouts and promotions</h2>
       <p className="small muted">Drivers already signed for next season who would move to this seat: a higher series, or a better car in the same series. You pay their current team the buyout; your own drivers move up for free. AI teams make these moves too.</p>
-      <label className="field" style={{ maxWidth: 160 }}>
-        Contract years
-        <input type="number" min={1} max={4} value={years} onChange={(x) => setYears(Number(x.target.value))} />
-      </label>
+      <div className="row wrap">
+        <label className="field">
+          Seat
+          <select value={entry.id} onChange={(x) => setEntry(x.target.value)}>
+            {mine.map((e) => <option key={e.id} value={e.id}>{SERIES_SHORT[e.series]} #{e.number}{e.nextYearDriverId ? ` · ${s.drivers[e.nextYearDriverId]?.name ?? ''}` : ' · open'}</option>)}
+          </select>
+        </label>
+        <label className="field" style={{ maxWidth: 140 }}>
+          Contract years
+          <input type="number" min={1} max={4} value={years} onChange={(x) => setYears(Number(x.target.value))} />
+        </label>
+      </div>
+      {occupant ? <p className="small"><span className="chip warn">Replaces</span> {occupant.name} is signed to #{entry.number} for next season. Buying someone else out releases {occupant.name} (any guaranteed money is paid) to free agency.</p> : null}
       {rows.length ? (
         <div className="tblwrap">
           <table className="tbl">
@@ -273,16 +288,19 @@ function TransferMarket({ entry }: { entry: Entry }) {
                   <td className="num">{r.promotion ? 'none' : money(r.fee)}</td>
                   <td className="num">{money(r.ask)}</td>
                   <td>
-                    <button
-                      className="btn small primary"
-                      onClick={() => {
+                    {(() => {
+                      const go = () => {
                         let err: string | null = null;
                         const m = mutate((st) => { err = buyOutDriver(st, ds, entry.id, r.d.id, r.ask, years); });
                         notify(m ?? err ?? (r.promotion ? `${r.d.name} promoted to #${entry.number}.` : `${r.d.name} bought out for ${money(r.fee)} and signed for #${entry.number}.`));
-                      }}
-                    >
-                      {r.promotion ? 'Promote' : 'Buy out'}
-                    </button>
+                      };
+                      const label = r.promotion ? 'Promote' : 'Buy out';
+                      return occupant ? (
+                        <ConfirmButton className="btn small primary" label={label} question={`Release ${occupant.name}?`} onConfirm={go} />
+                      ) : (
+                        <button className="btn small primary" onClick={go}>{label}</button>
+                      );
+                    })()}
                   </td>
                 </tr>
               ))}

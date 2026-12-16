@@ -2,6 +2,13 @@ import React, { useMemo, useState } from 'react';
 import {
   advanceOffseason,
   approveEvent,
+  CareerState,
+  Competitor,
+  Dataset,
+  playoffTable,
+  profileFor,
+  racesRun,
+  seasonTable,
   canEnterOffseason,
   decisionsNeeded,
   defaultPlayoffTarget,
@@ -102,47 +109,43 @@ function SeasonHome() {
           ) : (
             <p className="small">All events are complete.</p>
           )}
-          <div className="row">
-            <button className="btn primary" onClick={runWeek} disabled={!next && s.week > 40}>Advance one week</button>
+          <div className="timebtns">
+            <button className="btn primary" onClick={runWeek} disabled={!next && s.week > 40}>Next week</button>
             <button className="btn" onClick={simNextRace} disabled={!next}>Sim race</button>
             <button className="btn" onClick={() => next && watchEvent(next.id)} disabled={!next}>Watch race</button>
           </div>
-          <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '.8rem 0' }} />
-          <label className="field">
-            Sim to playoffs — stops right before the chosen opener (ARCA keeps racing)
-            <select value={chosen?.eventId ?? ''} onChange={(e) => setTargetId(e.target.value)}>
-              {targets.map((t) => (
-                <option key={t.eventId ?? 'x'} value={t.eventId ?? ''}>
-                  {t.eventId === def?.eventId ? '★ ' : ''}
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="row" style={{ marginTop: '.4rem' }}>
-            <button className="btn" disabled={!chosen} onClick={() => chosen && runSim(chosen)}>Sim to playoffs</button>
-          </div>
-          <div className="row" style={{ marginTop: '.6rem' }}>
-            <label className="field" style={{ flex: 1 }}>
-              Sim to finale (stops before it)
+          <div className="simrow">
+            <label className="field">
+              <span>Sim to playoffs <span className="tiny muted">(stops before the opener)</span></span>
+              <select value={chosen?.eventId ?? ''} onChange={(e) => setTargetId(e.target.value)}>
+                {targets.map((t) => (
+                  <option key={t.eventId ?? 'x'} value={t.eventId ?? ''}>
+                    {t.eventId === def?.eventId ? '★ ' : ''}
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="btn" disabled={!chosen} onClick={() => chosen && runSim(chosen)}>Go</button>
+            <label className="field">
+              <span>Sim to finale <span className="tiny muted">(stops before it)</span></span>
               <select value={finSeries} onChange={(e) => setFinSeries(e.target.value as SeriesId)}>
                 {SERIES.map((x) => <option key={x} value={x}>{seriesName(s, ds, x)}</option>)}
               </select>
             </label>
             <button
               className="btn"
-              style={{ alignSelf: 'end' }}
               onClick={() => {
                 const t = finaleTarget(s, ds, finSeries);
                 if (t) runSim(t);
                 else notify('That finale is already complete.');
               }}
             >
-              Sim to finale
+              Go
             </button>
           </div>
-          <div className="row" style={{ marginTop: '.6rem' }}>
-            <button className="btn" onClick={toOffseason}>{off.ok ? 'Enter offseason' : 'Advance to offseason'}</button>
+          <div className="row" style={{ marginTop: '.5rem' }}>
+            <button className="btn" onClick={toOffseason}>{off.ok ? 'Enter offseason' : 'Sim to offseason'}</button>
           </div>
           <p className="tiny muted">Batch sims checkpoint first and can be cancelled; completed races are never re-run.</p>
         </section>
@@ -180,25 +183,23 @@ function SeasonHome() {
 
         <section className="card">
           <h2>Leaders</h2>
-          <div className="tblwrap">
-            <table className="tbl">
-              <thead><tr><th>Series</th><th>Leader</th><th className="num">Pts</th><th className="num">Wins</th></tr></thead>
-              <tbody>
-                {SERIES.map((x) => {
-                  const l = s.ledgers[x].driver;
-                  const top = Object.values(l.comps).filter((c) => c.eligible).sort((a, b) => b.points - a.points)[0];
-                  return (
-                    <tr key={x} className="clickable" onClick={() => { setUi({ series: x }); go('standings', { series: x }); }}>
-                      <td>{seriesName(s, ds, x)}</td>
-                      <td>{top ? <>{top.name} #{top.number}</> : '—'}</td>
-                      <td className="num">{top?.points ?? 0}</td>
-                      <td className="num">{top?.wins ?? 0}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ul className="leaders">
+            {SERIES.map((x) => {
+              const lead = titleLeader(s, ds, x);
+              const c = lead?.c;
+              const e = c ? Object.values(s.entries).find((en) => en.series === x && en.number === c.number && en.active) : undefined;
+              return (
+                <li key={x}>
+                  <button onClick={() => { setUi({ series: x }); go('standings', { series: x }); }}>
+                    <span className={`chip s-${x}`}>{SERIES_SHORT[x]}</span>
+                    {c ? <NumChip number={c.number} entry={e} /> : null}
+                    <span className="ld-name">{c ? c.name : '—'}<span className="tiny muted">{lead?.note}</span></span>
+                    <span className="ld-pts"><b>{c?.points ?? 0}</b><span className="tiny muted"> pts · {c?.wins ?? 0} W</span></span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </section>
 
         <section className="card">
@@ -212,7 +213,7 @@ function SeasonHome() {
                   <li key={ev.id} className="row">
                     <span className="chip">{SERIES_SHORT[ev.series]}</span>
                     <a href="#" onClick={(x) => { x.preventDefault(); go('race', { eventId: ev.id, series: ev.series }); }}>{ev.name}</a>
-                    <span className="small">— <NumChip number={w.number} livery={e?.livery} series={ev.series} /> {s.drivers[w.driverId]?.name}</span>
+                    <span className="small">— <NumChip number={w.number} livery={e?.livery} series={ev.series} entry={e} /> {s.drivers[w.driverId]?.name}</span>
                     {r.influence.length ? <span className="chip warn" title={r.influence.join(' ')}>edited</span> : null}
                   </li>
                 );
@@ -246,6 +247,23 @@ function SeasonHome() {
       </p>
     </>
   );
+}
+
+/** The driver at the top of the title race, with a note on where the season stands. */
+function titleLeader(s: CareerState, ds: Dataset, x: SeriesId): { c: Competitor; note: string } | null {
+  const p = profileFor(s, ds, x);
+  const l = s.ledgers[x].driver;
+  const post = l.post;
+  if (post.status === 'complete' && post.champion) return { c: l.comps[post.champion], note: 'Champion' };
+  if (post.status === 'playoffs') {
+    const t = playoffTable(p, l);
+    const c = t.rows[0]?.c;
+    return c ? { c, note: t.round ? t.round.name : p.format === 'elimination' ? 'Playoffs' : 'Chase' } : null;
+  }
+  const c = seasonTable(p, l)[0]?.c;
+  if (!c) return null;
+  const left = p.format === 'cumulative' ? 0 : Math.max(0, p.regularSeasonRaces - racesRun(l));
+  return { c, note: p.format === 'cumulative' ? 'Season points' : `Regular season · ${left} to the cut` };
 }
 
 function GMSummary() {

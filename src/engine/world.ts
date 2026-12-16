@@ -53,6 +53,7 @@ export function emptyCompetitor(id: string, name: string, number: string): Compe
     name,
     number,
     points: 0,
+    seasonPoints: 0,
     wins: 0,
     finishes: [],
     starts: 0,

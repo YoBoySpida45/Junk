@@ -26,6 +26,11 @@ export interface SeasonRow {
   sourceUrl: string | null;
   secondaryUrl: string | null;
   details: string | null;
+  /** From the points & playoffs CSV (null when only the main CSV is loaded). */
+  championshipFormat: string | null;
+  winAndIn: string | null;
+  minPointsRankForWin: number | null;
+  playoffField: number | null;
 }
 
 export interface DriverRow {
@@ -145,8 +150,15 @@ export interface Dataset {
   fills: EntryRow[];
   points: PointsRow[];
   rules: RuleRow[];
+  /** Worked EXAMPLE rows from the points CSV: shown in rule details, never scored. */
+  examples: { season: Era; series: SeriesId; ruleId: string; value: number | null; details: string }[];
+  /** Which file supplied the scoring tables and playoff rules. */
+  pointsSource: string;
   unknownRecordTypes: string[];
 }
+
+export const MAIN_CSV = 'nascar_simulator_2008_2012_2016_2019_2026.csv';
+export const POINTS_CSV = 'nascar_points_and_playoffs_2008_2012_2016_2019_2026.csv';
 
 const str = (v: string | undefined): string | null => {
   if (v === undefined) return null;
@@ -211,6 +223,10 @@ function seasonRow(r: RawRow): SeasonRow {
     sourceUrl: str(r.source_url),
     secondaryUrl: str(r.secondary_source_url),
     details: str(r.details),
+    championshipFormat: null,
+    winAndIn: null,
+    minPointsRankForWin: null,
+    playoffField: null,
   };
 }
 
@@ -316,7 +332,7 @@ export function parseCsv(text: string): RawRow[] {
   return res.data;
 }
 
-export function buildDataset(text: string): Dataset {
+export function buildDataset(text: string, pointsText?: string): Dataset {
   const rows = parseCsv(text);
   const ds: Dataset = {
     rowCount: rows.length,
@@ -328,6 +344,8 @@ export function buildDataset(text: string): Dataset {
     fills: [],
     points: [],
     rules: [],
+    examples: [],
+    pointsSource: MAIN_CSV,
     unknownRecordTypes: [],
   };
   for (const r of rows) {
@@ -355,48 +373,117 @@ export function buildDataset(text: string): Dataset {
       case 'STAGE_POINTS':
       case 'DUEL_POINTS':
       case 'QUALIFY_POINTS':
-        ds.points.push({
-          type: t,
-          season: era(r.season),
-          series: series(r.series_id),
-          rank: req(num(r.rank), 0),
-          ruleId: r.rule_id.trim(),
-          ledger: str(r.ledger),
-          value: req(num(r.point_value), 0),
-          details: str(r.details),
-          sourceUrl: str(r.source_url),
-        });
+        ds.points.push(pointsRow(t, r));
         break;
       case 'POINTS_RULE':
       case 'POINTS_BONUS':
       case 'REGULAR_SEASON_BONUS':
       case 'CHASE_SEED':
       case 'CHASE_ROUND':
-        ds.rules.push({
-          type: t,
-          season: era(r.season),
-          series: series(r.series_id),
-          ruleId: r.rule_id.trim(),
-          ledger: str(r.ledger),
-          value: num(r.point_value),
-          rank: num(r.rank),
-          roundName: str(r.round_name),
-          firstRace: num(r.first_race),
-          lastRace: num(r.last_race),
-          qualifiers: num(r.qualifiers),
-          advance: num(r.advance),
-          resetBase: num(r.reset_base),
-          ruleStatus: str(r.rule_status),
-          details: str(r.details),
-          sourceUrl: str(r.source_url),
-          secondaryUrl: str(r.secondary_source_url),
-        });
+        ds.rules.push(ruleRow(t, r));
         break;
       default:
         if (t && !ds.unknownRecordTypes.includes(t)) ds.unknownRecordTypes.push(t);
     }
   }
+  if (pointsText) applyPointsCsv(ds, pointsText);
   return ds;
+}
+
+function pointsRow(t: PointsTableType, r: RawRow): PointsRow {
+  return {
+    type: t,
+    season: era(r.season),
+    series: series(r.series_id),
+    rank: req(num(r.rank), 0),
+    ruleId: r.rule_id.trim(),
+    ledger: str(r.ledger),
+    value: req(num(r.point_value), 0),
+    details: str(r.details),
+    sourceUrl: str(r.source_url),
+  };
+}
+
+function ruleRow(t: RuleType, r: RawRow): RuleRow {
+  return {
+    type: t,
+    season: era(r.season),
+    series: series(r.series_id),
+    ruleId: r.rule_id.trim(),
+    ledger: str(r.ledger),
+    value: num(r.point_value),
+    rank: num(r.rank),
+    roundName: str(r.round_name),
+    firstRace: num(r.first_race),
+    lastRace: num(r.last_race),
+    qualifiers: num(r.qualifiers),
+    advance: num(r.advance),
+    resetBase: num(r.reset_base),
+    ruleStatus: str(r.rule_status),
+    details: str(r.details),
+    sourceUrl: str(r.source_url),
+    secondaryUrl: str(r.secondary_source_url),
+  };
+}
+
+/**
+ * The points & playoffs CSV is the authority for scoring tables and
+ * championship rules. Its rows replace the main CSV's rule rows for every
+ * season/series it covers, and its SEASON rows add the championship format,
+ * the win-and-in policy and the points rank a winner needs.
+ */
+export function applyPointsCsv(ds: Dataset, text: string) {
+  const rows = parseCsv(text);
+  const points: PointsRow[] = [];
+  const rules: RuleRow[] = [];
+  const covered = new Set<string>();
+  for (const r of rows) {
+    const t = r.record_type?.trim();
+    switch (t) {
+      case 'METHOD':
+        ds.methods.push({ ruleId: `points_csv:${r.rule_id.trim()}`, details: r.details ?? '', sourceUrl: str(r.source_url) });
+        break;
+      case 'SEASON': {
+        const se = era(r.season);
+        const sr = series(r.series_id);
+        covered.add(`${se}|${sr}`);
+        const row = ds.seasons.find((x) => x.season === se && x.series === sr);
+        if (!row) throw new Error(`Points CSV has ${se} ${sr}, which the main CSV does not.`);
+        const races = num(r.season_races);
+        const rs = num(r.regular_season_races);
+        if (races !== null && races !== row.scheduledRaces) throw new Error(`Race count differs for ${se} ${sr}: ${races} vs ${row.scheduledRaces}`);
+        if (rs !== null) row.regularSeasonRaces = rs;
+        row.championshipFormat = str(r.championship_format);
+        row.winAndIn = str(r.win_and_in);
+        row.minPointsRankForWin = num(r.min_points_rank_for_win);
+        row.playoffField = num(r.playoff_field);
+        if (str(r.series_name)) row.seriesName = r.series_name.trim();
+        break;
+      }
+      case 'FINISH_POINTS':
+      case 'STAGE_POINTS':
+      case 'DUEL_POINTS':
+      case 'QUALIFY_POINTS':
+        points.push(pointsRow(t, r));
+        break;
+      case 'POINTS_RULE':
+      case 'POINTS_BONUS':
+      case 'REGULAR_SEASON_BONUS':
+      case 'CHASE_SEED':
+      case 'CHASE_ROUND':
+        rules.push(ruleRow(t, r));
+        break;
+      case 'EXAMPLE':
+        ds.examples.push({ season: era(r.season), series: series(r.series_id), ruleId: r.rule_id.trim(), value: num(r.point_value), details: r.details ?? '' });
+        break;
+      default:
+        if (t && !ds.unknownRecordTypes.includes(t)) ds.unknownRecordTypes.push(t);
+    }
+  }
+  const keep = (x: { season: Era; series: SeriesId }) => !covered.has(`${x.season}|${x.series}`);
+  ds.points = [...ds.points.filter(keep), ...points];
+  ds.rules = [...ds.rules.filter(keep), ...rules];
+  ds.pointsSource = POINTS_CSV;
 }
 
 export interface ValidationReport {

@@ -5,7 +5,11 @@ import { CareerState, createCareer, Era, simTo } from '../src/engine';
 
 let cached: Dataset | null = null;
 export function loadDataset(): Dataset {
-  if (!cached) cached = buildDataset(readFileSync(resolve(__dirname, '../data/nascar_simulator_2008_2012_2016_2019_2026.csv'), 'utf8'));
+  if (!cached)
+    cached = buildDataset(
+      readFileSync(resolve(__dirname, '../data/nascar_simulator_2008_2012_2016_2019_2026.csv'), 'utf8'),
+      readFileSync(resolve(__dirname, '../data/nascar_points_and_playoffs_2008_2012_2016_2019_2026.csv'), 'utf8'),
+    );
   return cached;
 }
 

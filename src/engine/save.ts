@@ -75,7 +75,30 @@ const v3to4: Migration = (s) => {
   return s;
 };
 
-const MIGRATIONS: Record<number, Migration> = { 1: v1to2, 2: v2to3, 3: v3to4 };
+/** v4 -> v5: normal season standings (points never reset) rebuilt from the stored race receipts. */
+const NOT_EARNED = new Set(['reset', 'eliminated_standings', 'regular_season_finish_playoff']);
+const v4to5: Migration = (s) => {
+  const seriesOf = new Map<string, string>((s.calendar ?? []).map((e: any) => [e.id, e.series]));
+  for (const [series, pair] of Object.entries<any>(s.ledgers ?? {})) {
+    for (const l of [pair.driver, pair.owner]) {
+      if (!l) continue;
+      for (const c of Object.values<any>(l.comps)) c.seasonPoints = 0;
+      for (const [eventId, rec] of Object.entries<any>(s.results ?? {})) {
+        if (seriesOf.get(eventId) !== series) continue;
+        for (const it of rec.receipt?.items ?? []) {
+          if (it.ledger !== l.kind || NOT_EARNED.has(it.ruleId)) continue;
+          const c = l.comps[it.competitorId];
+          if (c) c.seasonPoints += it.points;
+        }
+      }
+      if (l.post && !l.post.via) l.post.via = Object.fromEntries((l.post.qualifiers ?? []).map((id: string) => [id, 'points']));
+    }
+  }
+  s.version = 5;
+  return s;
+};
+
+const MIGRATIONS: Record<number, Migration> = { 1: v1to2, 2: v2to3, 3: v3to4, 4: v4to5 };
 
 export function migrate(raw: any): CareerState {
   if (!raw || typeof raw !== 'object') throw new Error('Not a save file.');

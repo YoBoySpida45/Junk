@@ -16,13 +16,16 @@ import {
   SponsorOffer,
 } from './types';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface Competitor {
   id: string;
   name: string;
   number: string;
+  /** Official championship total (playoff resets applied). */
   points: number;
+  /** Every point earned on track this season, never reset: the normal season standings. */
+  seasonPoints: number;
   wins: number;
   finishes: number[]; // finishes[p-1] = count of p-th place finishes
   starts: number;
@@ -59,6 +62,8 @@ export interface PostState {
   champion: string | null;
   finalists: string[];
   processed: string[];
+  /** How each qualifier earned the spot at the cut (points leader, race win, wild card, points). */
+  via?: Record<string, 'leader' | 'win' | 'wildcard' | 'points'>;
 }
 
 export interface Ledger {

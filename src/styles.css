@@ -198,6 +198,7 @@ details > summary { cursor: pointer; min-height: 40px; display: flex; align-item
 .tower tr.mine td { box-shadow: inset 3px 0 0 var(--highlight); }
 .tower .pos { font-weight: 900; width: 2.2em; text-align: center; }
 .towerscroll { max-height: 70vh; overflow: auto; }
+.numchip.ber { width: 2.75em; height: 1.65em; padding: 0; vertical-align: middle; overflow: hidden; }
 .numchip { display: inline-grid; place-items: center; min-width: 2.2em; height: 1.55em; padding: 0 .25em; border-radius: 4px; font-weight: 900; font-size: .82rem; font-family: var(--numfont, Impact), Impact, var(--font-head); -webkit-text-stroke: .5px var(--numstroke, #000); paint-order: stroke fill; }
 .log { max-height: 260px; overflow: auto; font-size: .82rem; }
 .log li { padding: .2rem 0; border-bottom: 1px dashed var(--border); }
@@ -294,3 +295,78 @@ html.root-dark, html.root-dark body { background: #0b0e13; }
 .startbar .themebtn { color: var(--text); }
 .btn[aria-pressed='true'] { background: var(--series); color: var(--series-text); border-color: transparent; }
 .numcell .tiny { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --------------------------------------------------------- standings */
+.standings-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; margin-bottom: .7rem; }
+.standings-bar .tabs { margin-bottom: 0; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface-2); }
+.seg button { min-height: 40px; padding: .25rem .8rem; border: 0; background: transparent; color: var(--text); cursor: pointer; font-weight: 700; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-checked='true'] { background: var(--text); color: var(--bg, var(--surface)); }
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+.card-head h2 { margin-bottom: .2rem; }
+.tbl.standings td { vertical-align: middle; }
+.tbl .namecell { white-space: normal; min-width: 8.5rem; }
+.tbl .namecell .chip { margin-left: .3rem; }
+.tbl tr.po td:first-child { box-shadow: inset 4px 0 0 var(--series); }
+.po-key { display: inline-block; width: 4px; height: .9em; background: var(--series); vertical-align: middle; margin-right: .3rem; border-radius: 1px; }
+.tbl tr.out td { color: var(--muted); }
+.tbl tr.out td .nm { color: var(--text); opacity: .8; }
+.bad-t { color: var(--bad); }
+.champ-banner { display: flex; align-items: center; gap: .7rem; padding: .6rem .8rem; margin: .4rem 0 .7rem; border-radius: var(--radius); background: color-mix(in srgb, var(--series) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--series) 40%, var(--border)); }
+.champ-banner .numchip { font-size: 1.3rem; }
+.champ-banner b { font-family: var(--font-head); font-size: 1.15rem; }
+details.ineligible, details.fmt, .elim details { margin-top: .7rem; }
+details > summary { cursor: pointer; font-weight: 700; min-height: 36px; display: list-item; padding: .35rem 0; }
+ul.plain { list-style: none; padding: 0; margin: .3rem 0; }
+ul.plain li { padding: .25rem 0; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+ul.plain li.clickable { cursor: pointer; }
+
+/* ------------------------------------------------------------ mobile */
+@media (max-width: 899px) {
+  .topbar { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: .35rem .5rem; padding: .35rem .5rem; }
+  .topbar .brand { font-size: .82rem; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .yearchip { font-size: .78rem; padding: .15rem .4rem; }
+  .topbar .switcher { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(4, 1fr); flex-wrap: nowrap; }
+  .topbar .switcher button { min-height: 34px; padding: .15rem .3rem; font-size: .78rem; }
+  .topbar .btn.small { min-height: 34px; padding: .15rem .5rem; }
+  .main { padding-top: .7rem; padding-bottom: 5.5rem; }
+  .page-title { margin-bottom: .6rem; }
+  .page-title h1 { font-size: 1.35rem; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-left: -.1rem; padding-bottom: 2px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: none; min-height: 38px; padding: .25rem .7rem; }
+  .card { padding: .7rem .6rem; }
+  .hide-sm { display: none !important; }
+  .tbl { font-size: .84rem; }
+  .tbl th, .tbl td { padding: .32rem .3rem; }
+  .standings-bar { gap: .4rem; }
+  .standings-bar .tabs { flex: 1 1 auto; min-width: 0; }
+  .seg button { min-height: 38px; padding: .2rem .6rem; font-size: .85rem; }
+}
+@media (max-width: 380px) {
+  .topbar .brand { display: none; }
+  .topbar { grid-template-columns: auto 1fr auto auto; }
+}
+
+/* -------------------------------------------------------------- home */
+.timebtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.timebtns .btn { padding-inline: .4rem; }
+.simrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem .4rem; align-items: end; margin-top: .7rem; }
+.simrow .btn { min-width: 3.4rem; }
+.leaders { list-style: none; padding: 0; margin: 0; }
+.leaders li + li { border-top: 1px solid var(--border); }
+.leaders button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 3.4rem auto minmax(0, 1fr) auto; align-items: center; gap: .5rem; width: 100%; min-height: 48px; padding: .35rem .2rem; }
+.leaders button:hover { background: var(--surface-2); }
+.leaders button:focus-visible { outline: 2px solid var(--focus); }
+.leaders .ld-name { display: grid; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.leaders .ld-pts { text-align: right; white-space: nowrap; }
+.chip.s-CUP { background: #d62828; color: #fff; border-color: transparent; }
+.chip.s-OREILLY { background: #128a52; color: #fff; border-color: transparent; }
+.chip.s-TRUCK { background: #e07a10; color: #fff; border-color: transparent; }
+.chip.s-ARCA { background: #3d5ae8; color: #fff; border-color: transparent; }
+.mode-dark .chip.s-CUP, .mode-dark .chip.s-OREILLY, .mode-dark .chip.s-TRUCK, .mode-dark .chip.s-ARCA { color: #fff; }
+.leaders .chip { justify-content: center; }
+@media (max-width: 899px) {
+  .ld-pts .tiny { display: block; }
+}

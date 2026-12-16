@@ -17,7 +17,7 @@ import {
 import { CarSvg, CarViews } from '../CarSvg';
 import { NUMBER_STYLES } from '../numberStyle';
 import { BER_COUNT, BER_CREDIT, BER_LICENSE_URL, berArtFor, setNumberArtPref, useNumberArtPref } from '../berArt';
-import { Bar, BerLink, DriverLink, entriesFor, money, NumChip, numberArtKey, SERIES_SHORT, seriesName, SeriesTabs, sortBy, Tabs, TeamLink, useSort } from '../common';
+import { Bar, BerLink, DriverLink, entriesFor, money, NumChip, numberArtKey, SERIES_SHORT, seriesName, sortBy, Tabs, TeamLink, useSort } from '../common';
 import { useStore } from '../store';
 
 export function Rosters() {
@@ -40,7 +40,6 @@ function RosterLists() {
           <div className="muted small">{seriesName(s, ds, ui.series)} · {ents.length} active entries</div>
         </div>
       </div>
-      <SeriesTabs value={ui.series} onChange={(x) => setUi({ series: x })} />
       <Tabs label="Roster view" value={tab} onChange={setTab} items={[{ id: 'entries', label: 'Entries' }, { id: 'numbers', label: 'Numbers' }, { id: 'drivers', label: 'Drivers' }, { id: 'fa', label: s.phase === 'offseason' ? 'Free agents' : 'Unsigned drivers' }]} />
       {tab === 'entries' ? (
         <section className="card">
@@ -50,7 +49,7 @@ function RosterLists() {
               <tbody>
                 {ents.map((e) => (
                   <tr key={e.id} className="clickable" onClick={() => go('rosters', { teamId: e.orgId, driverId: null })}>
-                    <td><NumChip number={e.number} livery={e.livery} /></td>
+                    <td><NumChip entry={e} /></td>
                     <td><TeamLink orgId={e.orgId} /></td>
                     <td className="small">{e.manufacturer}</td>
                     <td><DriverLink id={e.driverId} /></td>
@@ -165,7 +164,7 @@ function DriverPage({ id }: { id: string }) {
           </ul>
           <h3>Seats</h3>
           <ul className="small">
-            {seats.map((e) => <li key={e.id}><NumChip number={e.number} livery={e.livery} /> <TeamLink orgId={e.orgId} /> ({SERIES_SHORT[e.series]}){e.driverId !== d.id ? ' — guest' : ''}</li>)}
+            {seats.map((e) => <li key={e.id}><NumChip entry={e} /> <TeamLink orgId={e.orgId} /> ({SERIES_SHORT[e.series]}){e.driverId !== d.id ? ' — guest' : ''}</li>)}
             {!seats.length ? <li className="muted">No active seat.</li> : null}
           </ul>
           <h3>Contracts</h3>
@@ -344,7 +343,7 @@ function EntryCard({ e }: { e: Entry }) {
   return (
     <section className="card">
       <h2>
-        <NumChip number={e.number} livery={e.livery} series={e.series} /> {seriesName(s, ds, e.series)} · {e.manufacturer}
+        <NumChip entry={e} /> {seriesName(s, ds, e.series)} · {e.manufacturer}
       </h2>
       <CarViews number={e.number} livery={e.livery} series={e.series} art={art} ber={ber} />
       <div className="grid cols-2" style={{ marginTop: '.6rem' }}>

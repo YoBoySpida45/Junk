@@ -41,7 +41,7 @@ function SponsorsInner() {
                   return (
                     <tr key={d.id}>
                       <td>{d.name}<div className="tiny muted">{d.category}{d.exclusive ? ' · exclusive' : ''}</div></td>
-                      <td>{e ? <><NumChip number={e.number} livery={e.livery} /> {SERIES_SHORT[e.series]}</> : '—'}</td>
+                      <td>{e ? <><NumChip entry={e} /> {SERIES_SHORT[e.series]}</> : '—'}</td>
                       <td className="small">{d.slot}</td>
                       <td className="num">{money(d.perRace)}</td>
                       <td className="small">{d.startYear}–{d.endYear}</td>

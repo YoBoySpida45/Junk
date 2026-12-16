@@ -13,6 +13,9 @@ export type FormatKind =
 
 export type TiebreakKind = 'countback' | 'arca' | 'chase_countback';
 
+/** How a regular-season win affects postseason entry (points CSV `win_and_in`). */
+export type WinAndIn = 'eligible_wins_prioritized' | 'wild_cards_only' | 'points_qualification' | 'no_postseason';
+
 export interface RoundDef {
   ruleId: string;
   name: string;
@@ -51,6 +54,7 @@ export interface RuleProfile {
   regularSeasonRaces: number;
   gridTarget: number;
   format: FormatKind;
+  winAndIn: WinAndIn;
   finish: number[];
   stage: number[] | null;
   duel: number[] | null;
@@ -135,12 +139,22 @@ export function ruleProfile(ds: Dataset, season: Era, series: SeriesId): RulePro
   const bonus = (id: string) => bonuses.find((b) => b.ruleId === id)?.value ?? 0;
 
   let format: FormatKind = 'cumulative';
-  if (roundsRaw.some((r) => r.ruleId.startsWith('elimination_round'))) format = 'elimination';
+  const cf = info.championshipFormat;
+  if (cf) {
+    // Points & playoffs CSV: championship_format is authoritative.
+    if (cf === 'elimination_playoffs') format = 'elimination';
+    else if (cf === 'cumulative_chase_with_wild_cards') format = 'chase_wildcard';
+    else if (cf === 'cumulative_chase') format = rules.some((r) => r.type === 'CHASE_SEED') ? 'chase_cumulative' : 'chase_reset';
+    else if (cf === 'season_long_points') format = 'cumulative';
+    else throw new Error(`Unknown championship_format ${cf} for ${season} ${series}`);
+  } else if (roundsRaw.some((r) => r.ruleId.startsWith('elimination_round'))) format = 'elimination';
   else if (roundsRaw.some((r) => r.ruleId === 'chase')) {
     if (rules.some((r) => r.type === 'CHASE_SEED')) format = 'chase_cumulative';
     else if (q?.details && /wild card/i.test(q.details)) format = 'chase_wildcard';
     else format = 'chase_reset';
   }
+  const winAndIn: WinAndIn = (info.winAndIn as WinAndIn | null) ??
+    (format === 'elimination' ? 'eligible_wins_prioritized' : format === 'chase_wildcard' ? 'wild_cards_only' : format === 'cumulative' ? 'no_postseason' : 'points_qualification');
 
   const rounds: RoundDef[] = roundsRaw.map((r) => ({
     ruleId: r.ruleId,
@@ -171,7 +185,7 @@ export function ruleProfile(ds: Dataset, season: Era, series: SeriesId): RulePro
         ? 'arca'
         : 'countback';
 
-  const winnerTop = q?.details?.match(/inside the top (\d+)/i);
+  const winnerTop = q?.details?.match(/(?:inside|in) the top (\d+)/i);
   const limit = find('POINTS_RULE', 'cross_series_entry_limit')?.details?.match(/limited to (\d+)/i);
   const rsFinish = rules.filter((r) => r.type === 'REGULAR_SEASON_BONUS').sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
   const seeds = rules.filter((r) => r.type === 'CHASE_SEED').sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
@@ -185,6 +199,7 @@ export function ruleProfile(ds: Dataset, season: Era, series: SeriesId): RulePro
     regularSeasonRaces: format === 'cumulative' ? info.scheduledRaces : info.regularSeasonRaces,
     gridTarget: info.gridTarget,
     format,
+    winAndIn,
     finish: table(ds, season, series, 'FINISH_POINTS') ?? [1],
     stage: table(ds, season, series, 'STAGE_POINTS'),
     duel: table(ds, season, series, 'DUEL_POINTS'),
@@ -195,8 +210,8 @@ export function ruleProfile(ds: Dataset, season: Era, series: SeriesId): RulePro
     rounds,
     qualifiers: q?.qualifiers ?? 0,
     protectLeader: !!q?.details && /leader is protected/i.test(q.details),
-    winnerTopN: winnerTop ? Number(winnerTop[1]) : null,
-    winsPriority: !!q?.details && /Prioritize eligible regular-season race winners/i.test(q.details),
+    winnerTopN: info.minPointsRankForWin ?? (winnerTop ? Number(winnerTop[1]) : null),
+    winsPriority: winAndIn === 'eligible_wins_prioritized',
     wildcards: format === 'chase_wildcard' ? 2 : 0,
     seedPerWin: seedRule?.value ?? 0,
     seedWinsTopTenOnly: !!seedRule && /top ten/i.test(seedRule.details),
@@ -206,7 +221,7 @@ export function ruleProfile(ds: Dataset, season: Era, series: SeriesId): RulePro
     declaration: !!elig?.details && /declares/i.test(elig.details),
     crossSeriesLimit: limit ? Number(limit[1]) : null,
     tiebreak,
-    ownerIncludesRsLeader: !!ownerRule?.details && /regular-season owner champion is among the qualifiers/i.test(ownerRule.details),
+    ownerIncludesRsLeader: !!ownerRule?.details && /regular-season owner champion (is among the qualifiers|earns a playoff berth)/i.test(ownerRule.details),
     registry: [],
     sourceNotes: [],
   };

@@ -22,7 +22,7 @@ import {
   TeamPatch,
   validateEdit,
 } from '../../engine';
-import { entriesFor, SERIES_SHORT, seriesName, SeriesTabs, Tabs } from '../common';
+import { entriesFor, SERIES_SHORT, seriesName, Tabs } from '../common';
 import { useStore } from '../store';
 
 type EdTab = 'driver' | 'team' | 'transfer' | 'race' | 'title' | 'import';
@@ -82,7 +82,6 @@ export function EditorScreen() {
         </div>
         <span className={`chip ${s.phase === 'offseason' ? 'good' : 'warn'}`}>{s.phase === 'offseason' ? 'Offseason: transfers open' : 'Season: transfers locked'}</span>
       </div>
-      <SeriesTabs value={ui.series} onChange={(x) => setUi({ series: x })} />
       <div className="grid cols-2">
         <section className="card">
           <Tabs<EdTab>

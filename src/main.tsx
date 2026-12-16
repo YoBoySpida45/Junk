@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import csvText from '../data/nascar_simulator_2008_2012_2016_2019_2026.csv?raw';
+import pointsCsvText from '../data/nascar_points_and_playoffs_2008_2012_2016_2019_2026.csv?raw';
 import { buildDataset } from './engine';
 import { StoreProvider } from './ui/store';
 import { App } from './ui/App';
@@ -17,7 +18,7 @@ if (typeof globalThis.structuredClone !== 'function') {
 }
 
 // The historical dataset ships with the app and is parsed once at startup.
-const ds = buildDataset(csvText);
+const ds = buildDataset(csvText, pointsCsvText);
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

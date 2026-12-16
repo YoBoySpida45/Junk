@@ -56,7 +56,7 @@ function Lineups() {
         const options = [e.driverId, ...e.guests.map((g) => g.driverId)].filter((x, i, a): x is string => !!x && a.indexOf(x) === i);
         return (
           <section key={e.id} className="card">
-            <h2><NumChip number={e.number} livery={e.livery} /> {SERIES_SHORT[e.series]} · <DriverLink id={e.driverId} /></h2>
+            <h2><NumChip entry={e} /> {SERIES_SHORT[e.series]} · <DriverLink id={e.driverId} /></h2>
             <h3>Default race strategy</h3>
             <StrategyForm strategy={e.strategy} onChange={(st) => mutate((x) => { x.entries[e.id].strategy = st; })} />
             <h3 style={{ marginTop: '.8rem' }}>Upcoming lineup</h3>
@@ -111,7 +111,7 @@ function ContractList() {
               return (
                 <tr key={c.id}>
                   <td><DriverLink id={d.id} /></td>
-                  <td>{e ? <><NumChip number={e.number} livery={e.livery} /> {SERIES_SHORT[e.series]}</> : SERIES_SHORT[c.series]}</td>
+                  <td>{e ? <><NumChip entry={e} /> {SERIES_SHORT[e.series]}</> : SERIES_SHORT[c.series]}</td>
                   <td className="small">{c.role.replace('_', ' ')}</td>
                   <td className="num">{money(c.salary)}</td>
                   <td className="small">{c.startYear}–{c.endYear}{expiring ? <span className="chip warn" style={{ marginLeft: 4 }}>expiring</span> : null}{c.guaranteed ? ' · guaranteed' : ''}</td>

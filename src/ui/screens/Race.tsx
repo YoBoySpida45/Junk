@@ -17,6 +17,7 @@ import {
   Strategy,
 } from '../../engine';
 import { MapCar, TrackMap } from '../TrackMap';
+import { berArtFor, useNumberArtPref } from '../berArt';
 import { DriverLink, NumChip, seriesName, sortBy, Tabs, TeamLink, useSort } from '../common';
 import { useStore } from '../store';
 
@@ -102,7 +103,7 @@ function PreRace({ ev }: { ev: RaceEvent }) {
             const opts = [e.driverId, ...e.guests.map((g) => g.driverId), ...availableSubstitutes(s, ev, new Set()).slice(0, 8).map((d) => d.id)].filter((x, i, a): x is string => !!x && a.indexOf(x) === i);
             return (
               <div key={e.id} className="stack" style={{ borderBottom: '1px solid var(--border)', paddingBottom: '.6rem', marginBottom: '.6rem' }}>
-                <div className="row"><NumChip number={e.number} livery={e.livery} /> <b>{s.drivers[driverId]?.name}</b> {note ? <span className="small muted">({note})</span> : null}</div>
+                <div className="row"><NumChip entry={e} /> <b>{s.drivers[driverId]?.name}</b> {note ? <span className="small muted">({note})</span> : null}</div>
                 <label className="field">
                   Driver for this race
                   <select
@@ -136,7 +137,7 @@ function PreRace({ ev }: { ev: RaceEvent }) {
             <tbody>
               {fb.cars.map(({ entry: e, driverId, note }) => (
                 <tr key={e.id}>
-                  <td><NumChip number={e.number} livery={e.livery} /></td>
+                  <td><NumChip entry={e} /></td>
                   <td><DriverLink id={driverId} />{note ? <span className="tiny muted"> · {note}</span> : null}</td>
                   <td><TeamLink orgId={e.orgId} /></td>
                   <td className="num">{driverOvr(s.drivers[driverId], e.series)}</td>
@@ -250,7 +251,7 @@ function ResultTable({ ev, rec }: { ev: RaceEvent; rec: RaceRecord }) {
                 <tr key={c.entryId} className={e && isPlayerOrg(s, e.orgId) && s.mode === 'gm' ? 'mine' : undefined}>
                   <td className="num">{c.finish}</td>
                   <td className="num">{c.start}</td>
-                  <td><NumChip number={c.number} livery={e?.livery} /></td>
+                  <td><NumChip number={c.number} livery={e?.livery} entry={e} /></td>
                   <td><DriverLink id={c.driverId} /></td>
                   <td className="small">{e ? <TeamLink orgId={e.orgId} /> : '—'}</td>
                   <td className="num">{c.lapsCompleted}</td>
@@ -367,6 +368,7 @@ function Racecast({ ev, rec, replay, onFinish }: { ev: RaceEvent; rec: RaceRecor
   const raf = useRef<number | null>(null);
   const lastT = useRef<number | null>(null);
   const verified = replay.result.hash === rec.result.hash;
+  const artPref = useNumberArtPref();
 
   useEffect(() => {
     if (!playing) return;
@@ -420,6 +422,7 @@ function Racecast({ ev, rec, replay, onFinish }: { ev: RaceEvent; rec: RaceRecor
         stroke: e?.livery.numberStroke ?? '#000',
         highlight: !!e && s.mode === 'gm' && isPlayerOrg(s, e.orgId),
         pitting: pitSet.has(fi),
+        ber: artPref === 'ber' && e && e.number === car.number ? berArtFor(e) : null,
       };
     });
 
@@ -511,7 +514,7 @@ function Tower({ snap, rec, ev, state: s }: { snap: SimOutput['replay']['snapsho
               return (
                 <tr key={car.entryId} className={e && s.mode === 'gm' && isPlayerOrg(s, e.orgId) ? 'mine' : undefined} style={r.out ? { opacity: 0.45 } : undefined}>
                   <td className="pos">{r.pos}</td>
-                  <td><NumChip number={car.number} livery={e?.livery} /></td>
+                  <td><NumChip number={car.number} livery={e?.livery} entry={e} /></td>
                   <td>{car.driverName}{car.fictional ? <span className="tiny" title="fictional"> *</span> : ''}</td>
                   <td className="hide-sm small">{car.orgName}</td>
                   <td className="mono small">{r.out ? 'OUT' : r.pit ? 'PIT' : fmtGap(r.gap, r.pos)}</td>

@@ -1,4 +1,5 @@
 import { numberFont } from './numberStyle';
+import { BerArt, useBerFor } from './berArt';
 import React, { useMemo, useState } from 'react';
 import {
   CareerState,
@@ -24,14 +25,39 @@ export function money(k: number) {
   return fmtMoney(k);
 }
 
-export function NumChip({ number, livery, title, series }: { number: string; livery?: Livery; title?: string; series?: SeriesId }) {
-  const style: React.CSSProperties = livery
-    ? { background: livery.primary, color: livery.numberFill, ['--numstroke' as string]: livery.numberStroke }
-    : { background: '#333', color: '#fff' };
-  if (series) style.fontFamily = numberFont(series);
+/** One kit's cell of a BIG EVIL sprite sheet, fitted into the given box (SVG units). */
+export function BerCell({ ber, x = 0, y = 0, w, h }: { ber: BerArt; x?: number; y?: number; w: number; h: number }) {
   return (
-    <span className="numchip" style={style} title={title ?? `Car #${number}`} aria-label={`Car number ${number}`}>
-      {number}
+    <svg x={x} y={y} width={w} height={h} viewBox={`${ber.x} ${ber.y} ${ber.w} ${ber.h}`} preserveAspectRatio="xMidYMid meet" overflow="hidden" aria-hidden="true">
+      <image href={ber.href} x={0} y={0} width={ber.sheetW} height={ber.sheetH} />
+    </svg>
+  );
+}
+
+/**
+ * Car number chip. Given an entry it shows that car's BIG EVIL Racing number
+ * (the default) on the car's paint, else the series' original number style.
+ */
+export function NumChip({ number, livery, title, series, entry }: { number?: string; livery?: Livery; title?: string; series?: SeriesId; entry?: Entry | null }) {
+  const num = number ?? entry?.number ?? '';
+  const art = useBerFor(entry);
+  const ber = art && entry?.number === num ? art : null; // a renumbered car or an old result keeps its own number
+  const liv = entry?.livery ?? livery;
+  const ser = entry?.series ?? series;
+  const style: React.CSSProperties = liv
+    ? { background: liv.primary, color: liv.numberFill, ['--numstroke' as string]: liv.numberStroke }
+    : { background: '#333', color: '#fff' };
+  if (ber) {
+    return (
+      <span className="numchip ber" style={{ background: liv?.primary ?? '#333' }} title={title ?? `Car #${num} · number art by BIG EVIL Racing`} aria-label={`Car number ${num}`}>
+        <svg viewBox="0 0 40 24" width="100%" height="100%" aria-hidden="true"><BerCell ber={ber} x={1} y={1} w={38} h={22} /></svg>
+      </span>
+    );
+  }
+  if (ser) style.fontFamily = numberFont(ser);
+  return (
+    <span className="numchip" style={style} title={title ?? `Car #${num}`} aria-label={`Car number ${num}`}>
+      {num}
     </span>
   );
 }

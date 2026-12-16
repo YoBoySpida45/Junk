@@ -52,7 +52,8 @@ export function berArtFor(e: Pick<Entry, 'number' | 'ber' | 'historical'>): BerA
 
 // Viewer preference: BER kits where available, or the original styles everywhere.
 type Pref = 'ber' | 'generated';
-const KEY = 'scss-number-art';
+// v2: BIG EVIL numbers are the default for everyone (earlier choices are not carried over).
+const KEY = 'scss-number-art-v2';
 const listeners = new Set<(p: Pref) => void>();
 let current: Pref = (() => {
   try {
@@ -79,4 +80,10 @@ export function useNumberArtPref(): Pref {
     };
   }, []);
   return p;
+}
+
+/** BER art for an entry if the viewer has BIG EVIL numbers on (the default). */
+export function useBerFor(e: Pick<Entry, 'number' | 'ber' | 'historical'> | null | undefined): BerArt | null {
+  const pref = useNumberArtPref();
+  return e && pref === 'ber' ? berArtFor(e) : null;
 }

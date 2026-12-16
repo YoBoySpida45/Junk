@@ -1,6 +1,6 @@
 // Points ledgers, itemized receipts and postseason transitions (cut, seeding,
 // resets, eliminations, finale) driven by the RuleProfile built from the CSV.
-import { bonusValue, finishPoints, RuleProfile } from './rules';
+import { bonusValue, finishPoints, RoundDef, RuleProfile } from './rules';
 import { Competitor, Ledger } from './state';
 import { RaceEvent, RaceInput, RaceResult, Receipt, ReceiptItem } from './types';
 import { emptyCompetitor } from './world';
@@ -166,6 +166,7 @@ export function scoreRace(ledgers: LedgerPair, s: ScoreInput): Receipt {
         if (led === 'playoff') c.playoffPoints += pts;
         else {
           c.points += pts;
+          c.seasonPoints += pts;
           if (inPlayoffs(ledger, id)) c.playoffEarned += pts;
         }
         receipt.items.push({ competitorId: id, ledger: led, ruleId, label, points: pts });
@@ -239,6 +240,7 @@ export function scoreRace(ledgers: LedgerPair, s: ScoreInput): Receipt {
         for (let k = b.firstRace!; k <= b.lastRace!; k++) if (!c.participation.includes(k)) all = false;
         if (all) {
           c.points += b.value;
+          c.seasonPoints += b.value;
           receipt.items.push({ competitorId: c.id, ledger: isDriver ? 'driver' : 'owner', ruleId: 'participation_segment', label: `Competed in races ${b.firstRace}–${b.lastRace}`, points: b.value });
         }
       }
@@ -249,33 +251,64 @@ export function scoreRace(ledgers: LedgerPair, s: ScoreInput): Receipt {
 
 // ------------------------------------------------------------ postseason
 
-function qualifierList(p: RuleProfile, l: Ledger): string[] {
+export type GridVia = 'leader' | 'win' | 'wildcard' | 'points';
+export interface GridSpot {
+  id: string;
+  via: GridVia;
+  /** Rank in the eligible points order (1-based). */
+  pointsRank: number;
+}
+
+/** Points races already scored in this ledger (from participation records). */
+export function racesRun(l: Ledger): number {
+  let n = 0;
+  for (const c of Object.values(l.comps)) for (const r of c.participation) if (r > n) n = r;
+  return n;
+}
+
+/**
+ * The postseason field under the CSV's qualification rule, with the reason
+ * each driver is in. At the cut this is the official field; earlier in the
+ * season it is the live projection ("if the season ended today").
+ *  - eligible_wins_prioritized: protected points leader, then race winners
+ *    inside the points rank limit (by wins, then points), then points.
+ *  - wild_cards_only: top N-2 on points, two wild cards from the next ranks
+ *    by wins, then points.
+ *  - points_qualification: top N on points; wins reserve nothing.
+ */
+export function playoffGrid(p: RuleProfile, l: Ledger, atCut = true): GridSpot[] {
   const order = byPoints(p, l).filter((c) => c.eligible);
+  const rank = new Map(order.map((c, i) => [c.id, i + 1]));
   const n = p.qualifiers;
-  const minStarts = Math.max(0, p.regularSeasonRaces - 3); // simulated waiver allowance
+  const spot = (c: Competitor, via: GridVia): GridSpot => ({ id: c.id, via, pointsRank: rank.get(c.id)! });
   switch (p.format) {
     case 'chase_reset':
     case 'chase_cumulative':
-      return order.slice(0, n).map((c) => c.id);
+      return order.slice(0, n).map((c) => spot(c, 'points'));
     case 'chase_wildcard': {
       const top = order.slice(0, n - p.wildcards);
-      const pool = order.slice(n - p.wildcards, 20);
+      const limit = p.winnerTopN ?? 20;
+      const pool = order.slice(n - p.wildcards, limit);
       const winners = pool.filter((c) => c.wins > 0).sort((a, b) => b.wins - a.wins || compareCompetitors(p, a, b));
       const wc = winners.slice(0, p.wildcards);
       for (const c of pool) if (wc.length < p.wildcards && !wc.includes(c)) wc.push(c);
-      return [...top, ...wc].map((c) => c.id);
+      return [...top.map((c) => spot(c, 'points')), ...wc.map((c) => spot(c, 'wildcard'))];
     }
     case 'elimination': {
+      // Drivers must attempt every race; the simulator allows three missed
+      // races as approved waivers. Owners always qualify on entry results.
+      const run = atCut ? p.regularSeasonRaces : racesRun(l);
+      const minStarts = Math.max(0, run - 3);
       const elig = order.filter((c) => c.starts >= minStarts || l.kind === 'owner');
-      const picked: Competitor[] = [];
-      if (p.protectLeader && elig[0]) picked.push(elig[0]);
-      if (l.kind === 'owner' && p.ownerIncludesRsLeader && elig[0] && !picked.includes(elig[0])) picked.push(elig[0]);
+      const picked: GridSpot[] = [];
+      const has = (c: Competitor) => picked.some((x) => x.id === c.id);
+      if ((p.protectLeader || (l.kind === 'owner' && p.ownerIncludesRsLeader)) && elig[0]) picked.push(spot(elig[0], 'leader'));
       const winners = elig
-        .filter((c, i) => c.wins > 0 && (p.winnerTopN === null || i < p.winnerTopN) && !picked.includes(c))
+        .filter((c) => c.wins > 0 && (p.winnerTopN === null || rank.get(c.id)! <= p.winnerTopN) && !has(c))
         .sort((a, b) => b.wins - a.wins || compareCompetitors(p, a, b));
-      for (const w of winners) if (picked.length < n) picked.push(w);
-      for (const c of elig) if (picked.length < n && !picked.includes(c)) picked.push(c);
-      return picked.map((c) => c.id);
+      for (const w of winners) if (picked.length < n) picked.push(spot(w, 'win'));
+      for (const c of elig) if (picked.length < n && !has(c)) picked.push(spot(c, 'points'));
+      return picked;
     }
     default:
       return [];
@@ -309,8 +342,10 @@ export function postseasonAfterRace(p: RuleProfile, l: Ledger, raceIndex: number
         resetItem(receipt, c, l.kind, 'regular_season_finish_playoff', `Regular season P${i + 1} (playoff points)`, p.rsFinishPlayoff![i]);
       });
     }
-    const q = qualifierList(p, l);
+    const grid = playoffGrid(p, l, true);
+    const q = grid.map((x) => x.id);
     post.qualifiers = q;
+    post.via = Object.fromEntries(grid.map((x) => [x.id, x.via]));
     post.alive = [...q];
     post.status = 'playoffs';
     receipt.notes.push(`Regular-season cut after race ${raceIndex}: ${q.length} qualifiers (${p.format}).`);
@@ -428,4 +463,63 @@ export function postseasonAfterRace(p: RuleProfile, l: Ledger, raceIndex: number
   if (!receipt.items.length && !receipt.notes.length) return null;
   l.resets.push(receipt);
   return receipt;
+}
+
+// ------------------------------------------------------------ standings views
+
+export interface PlayoffRow {
+  c: Competitor;
+  /** win: clinched by a win this round; above / below the advancement line; title: Chase contender. */
+  state: 'win' | 'above' | 'below' | 'title' | 'champion' | 'finalist';
+  /** Points to the line (positive above it) or behind the leader for a Chase. */
+  gap: number | null;
+  seed: number | null;
+}
+
+/** The live postseason table: current round of an elimination playoff, or the Chase order. */
+export function playoffTable(p: RuleProfile, l: Ledger): { round: RoundDef | null; rows: PlayoffRow[] } {
+  const post = l.post;
+  if (post.status === 'regular') return { round: null, rows: [] };
+  const seed = (id: string) => post.seeds[id] ?? null;
+  if (p.format === 'elimination') {
+    const round = p.rounds[post.roundIndex] ?? p.rounds[p.rounds.length - 1] ?? null;
+    if (post.status === 'complete' || !round || round.final) {
+      const fin = post.finalists.map((id) => l.comps[id]).filter(Boolean);
+      if (post.status === 'complete') fin.sort((a, b) => (a.id === post.champion ? -1 : b.id === post.champion ? 1 : (a.lastFinish ?? 99) - (b.lastFinish ?? 99)));
+      return { round, rows: fin.map((c) => ({ c, state: c.id === post.champion ? 'champion' : 'finalist', gap: null, seed: seed(c.id) })) };
+    }
+    const alive = post.alive.map((id) => l.comps[id]).filter(Boolean);
+    const racesIn = round.lastRace - round.firstRace + 1;
+    const won = alive.filter((c) => c.roundFinishes.slice(-racesIn).includes(1));
+    const rest = alive.filter((c) => !won.includes(c)).sort((a, b) => b.points - a.points || countback(a, b));
+    const spots = Math.max(0, round.advance - won.length);
+    const above = rest.slice(0, spots);
+    const below = rest.slice(spots);
+    const lineAbove = above.length ? above[above.length - 1].points : null;
+    const lineBelow = below.length ? below[0].points : null;
+    const rows: PlayoffRow[] = [
+      ...won.sort((a, b) => b.points - a.points).map((c) => ({ c, state: 'win' as const, gap: null, seed: seed(c.id) })),
+      ...above.map((c) => ({ c, state: 'above' as const, gap: lineBelow === null ? null : c.points - lineBelow, seed: seed(c.id) })),
+      ...below.map((c) => ({ c, state: 'below' as const, gap: lineAbove === null ? null : c.points - lineAbove, seed: seed(c.id) })),
+    ];
+    return { round, rows };
+  }
+  const q = post.qualifiers.map((id) => l.comps[id]).filter(Boolean).sort((a, b) => compareCompetitors(p, a, b, 'title'));
+  if (post.status === 'complete' && post.champion) {
+    const ci = q.findIndex((c) => c.id === post.champion);
+    if (ci > 0) q.unshift(...q.splice(ci, 1));
+  }
+  const lead = q[0]?.points ?? 0;
+  return {
+    round: p.rounds[0] ?? null,
+    rows: q.map((c, i) => ({ c, state: c.id === post.champion ? 'champion' : 'title', gap: i === 0 ? null : c.points - lead, seed: seed(c.id) })),
+  };
+}
+
+/** Normal season standings: every point earned on track, no resets, eligible drivers first. */
+export function seasonTable(p: RuleProfile, l: Ledger): { c: Competitor; rank: number }[] {
+  const all = Object.values(l.comps);
+  const cmp = (a: Competitor, b: Competitor) => b.seasonPoints - a.seasonPoints || compareCompetitors(p, { ...a, points: a.seasonPoints }, { ...b, points: b.seasonPoints });
+  const elig = all.filter((c) => c.eligible).sort(cmp);
+  return elig.map((c, i) => ({ c, rank: i + 1 }));
 }

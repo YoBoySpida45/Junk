@@ -25,17 +25,18 @@ for k, v in sorted(man.items(), key=lambda kv: int(kv[0])):
         continue
     kits.append((k, v, Image.open(f).convert('RGBA')))
 
-SHEET_W, SHEET_H, PAD = 2048, 2048, 4
+SHEET_W, SHEET_H, PAD = 2048, 2048, 32  # wide gutters: downscaled (mipmapped) sheets must not pull in neighbouring kits
 kits.sort(key=lambda t: -t[2].height)  # shelf packing, tallest first
 sheets, cur, data = [], None, {}
 x = y = shelf = 0
 for k, v, im in kits:
     if cur is None or x + im.width + PAD > SHEET_W:
-        x, y, shelf = 0, y + shelf, 0
+        x, y, shelf = PAD, y + shelf, 0
     if cur is None or y + im.height + PAD > SHEET_H:
         cur = Image.new('RGBA', (SHEET_W, SHEET_H), (0, 0, 0, 0))
         sheets.append(cur)
-        x = y = shelf = 0
+        x = y = PAD
+        shelf = 0
     cur.paste(im, (x, y))
     data[k] = {'s': len(sheets) - 1, 'x': x, 'y': y, 'w': im.width, 'h': im.height, 'title': v['title'], 'url': v['url']}
     x += im.width + PAD
@@ -44,7 +45,7 @@ for k, v, im in kits:
 sizes = []
 for i, sh in enumerate(sheets):
     bbox = sh.getbbox() or (0, 0, 1, 1)
-    sh = sh.crop((0, 0, SHEET_W, bbox[3]))
+    sh = sh.crop((0, 0, SHEET_W, bbox[3] + PAD))
     sh.save(os.path.join(pub, f'sheet-{i}.webp'), 'WEBP', quality=86, method=6)
     sizes.append([sh.width, sh.height])
 

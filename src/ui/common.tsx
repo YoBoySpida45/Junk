@@ -25,19 +25,22 @@ export function money(k: number) {
   return fmtMoney(k);
 }
 
-/** One kit's cell of a BIG EVIL sprite sheet, fitted into the given box (SVG units). */
+/**
+ * One kit's cell of a BIG EVIL sprite sheet, fitted inside the given box
+ * (SVG units) at its own proportions and centered. The viewport is sized to
+ * the cell exactly, so nothing else on the sheet can show around it.
+ */
 export function BerCell({ ber, x = 0, y = 0, w, h }: { ber: BerArt; x?: number; y?: number; w: number; h: number }) {
+  const k = Math.min(w / ber.w, h / ber.h);
+  const iw = ber.w * k;
+  const ih = ber.h * k;
   return (
-    <svg x={x} y={y} width={w} height={h} viewBox={`${ber.x} ${ber.y} ${ber.w} ${ber.h}`} preserveAspectRatio="xMidYMid meet" overflow="hidden" aria-hidden="true">
+    <svg x={x + (w - iw) / 2} y={y + (h - ih) / 2} width={iw} height={ih} viewBox={`${ber.x} ${ber.y} ${ber.w} ${ber.h}`} preserveAspectRatio="none" overflow="hidden" aria-hidden="true">
       <image href={ber.href} x={0} y={0} width={ber.sheetW} height={ber.sheetH} />
     </svg>
   );
 }
 
-/**
- * Car number chip. Given an entry it shows that car's BIG EVIL Racing number
- * (the default) on the car's paint, else the series' original number style.
- */
 export function NumChip({ number, livery, title, series, entry }: { number?: string; livery?: Livery; title?: string; series?: SeriesId; entry?: Entry | null }) {
   const num = number ?? entry?.number ?? '';
   const art = useBerFor(entry);

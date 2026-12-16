@@ -1,3 +1,4 @@
+import { BerCell } from './common';
 import React, { useId } from 'react';
 import { Livery, luminance, NumberArt, SeriesId } from '../engine';
 import { NUMBER_STYLES } from './numberStyle';
@@ -50,15 +51,7 @@ function NumberMark({ number, livery, series, art, ber, cx, cy, w, h, clipId }: 
   }
   if (ber) {
     // Kit artwork keeps its own proportions, fitted inside the number area.
-    const k = Math.min((w * 1.02) / ber.w, (h * 1.02) / ber.h);
-    const iw = ber.w * k;
-    const ih = ber.h * k;
-    // Show only this kit's cell of the sprite sheet: the nested viewport clips the rest.
-    return (
-      <svg x={cx - iw / 2} y={cy - ih / 2} width={iw} height={ih} viewBox={`${ber.x} ${ber.y} ${ber.w} ${ber.h}`} overflow="hidden">
-        <image href={ber.href} x={0} y={0} width={ber.sheetW} height={ber.sheetH} />
-      </svg>
-    );
+    return <BerCell ber={ber} x={cx - (w * 1.02) / 2} y={cy - (h * 1.02) / 2} w={w * 1.02} h={h * 1.02} />;
   }
   return <GeneratedNumber number={number} livery={livery} series={series} cx={cx} cy={cy} w={w} h={h} />;
 }

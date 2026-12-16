@@ -17,7 +17,7 @@ describe('BIG EVIL Racing number kits', () => {
         for (const e of withKit) {
           const a = berArtFor(e)!;
           expect(a.id).toBe(berIdFromUrl(e.ber!.url));
-          expect(a.href).toMatch(/^\.\/ber\/sheet-\d+\.webp$/);
+          expect(a.href).toMatch(/^\.\/ber\/sheet-\d+-[0-9a-f]{10}\.webp$/);
           expect(a.x + a.w).toBeLessThanOrEqual(a.sheetW);
           expect(a.y + a.h).toBeLessThanOrEqual(a.sheetH);
         }

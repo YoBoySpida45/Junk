@@ -138,7 +138,7 @@ function Shell() {
         </div>
         <span className="spacer" />
         <ThemeButton />
-        <button className="btn small ghost" style={{ color: 'inherit' }} onClick={saveNow}>
+        <button className="btn small ghost" style={{ color: 'inherit' }} onClick={saveNow} title="Save in this browser and download a .json save file">
           Save
         </button>
       </header>

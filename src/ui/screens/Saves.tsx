@@ -24,18 +24,6 @@ export function Saves() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.saveId]);
 
-  const download = () => {
-    try {
-      const blob = new Blob([exportSave(s)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${s.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${s.year}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    } catch {
-      notify('Download is blocked here. Use Copy save JSON instead.');
-    }
-  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(exportSave(s));
@@ -71,7 +59,7 @@ export function Saves() {
       <div className="page-title">
         <div>
           <h1>Saves</h1>
-          <div className="muted small">Stored locally in this browser. Copy or download the save JSON to move a career between PC and mobile.</div>
+          <div className="muted small">Stored locally in this browser. Download the save as a .json file (or copy it) to keep it or move a career between PC and mobile; Import JSON file loads it back.</div>
           {temporary ? <p className="chip warn" role="status">This browser blocks storage here: saves last for this visit only. Copy the save JSON to keep your career.</p> : null}
         </div>
       </div>
@@ -79,10 +67,9 @@ export function Saves() {
         <h2>Current career</h2>
         <p className="small">{s.name} · started {s.startEra} · now {s.year} · {s.phase === 'season' ? `week ${s.week}` : `offseason: ${s.offseason?.step}`} · seed {s.seed}</p>
         <div className="row">
-          <button className="btn primary" onClick={async () => { await saveNow(); refresh(); }}>Save now</button>
+          <button className="btn primary" onClick={async () => { await saveNow(); refresh(); }}>Save + download .json</button>
           <button className="btn" onClick={async () => { await checkpoint('Manual checkpoint'); refresh(); notify('Checkpoint saved.'); }}>Create checkpoint</button>
           <button className="btn" onClick={copy}>Copy save JSON</button>
-          <button className="btn" onClick={download}>Download JSON</button>
           <label className="btn">
             Import JSON file
             <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />

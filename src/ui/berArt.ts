@@ -24,6 +24,8 @@ export interface BerArt {
 
 interface Manifest {
   sheets: [number, number][];
+  /** Sheet file names; they carry a content hash so an old cached sheet is never used with a new layout. */
+  files?: string[];
   kits: Record<string, { s: number; x: number; y: number; w: number; h: number; title: string; url: string }>;
 }
 const MAN = manifest as unknown as Manifest;
@@ -47,7 +49,7 @@ export function berArtFor(e: Pick<Entry, 'number' | 'ber' | 'historical'>): BerA
   const kitNumber = /#\s*([0-9]{1,3})\b/.exec(rec.title)?.[1] ?? null;
   if (kitNumber !== e.number) return null;
   const [sheetW, sheetH] = MAN.sheets[rec.s];
-  return { id, href: `./ber/sheet-${rec.s}.webp`, sheetW, sheetH, x: rec.x, y: rec.y, w: rec.w, h: rec.h, title: rec.title, url: rec.url };
+  return { id, href: `./ber/${MAN.files?.[rec.s] ?? `sheet-${rec.s}.webp`}`, sheetW, sheetH, x: rec.x, y: rec.y, w: rec.w, h: rec.h, title: rec.title, url: rec.url };
 }
 
 // Viewer preference: BER kits where available, or the original styles everywhere.

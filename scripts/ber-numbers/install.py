@@ -1,9 +1,10 @@
 # Pack rendered numbers into a few sprite sheets for the app:
-#   public/ber/sheet-<n>.webp  and  src/data/ber-numbers.json
+#   public/ber/sheet-<n>-<hash>.webp  and  src/data/ber-numbers.json
+# Sheet names carry a content hash, so a cached sheet from an older layout is never reused.
 # Sheets keep the published page under its file limit and cut requests.
 # Each kit is pasted unchanged at its rendered size; the manifest records
 # where it sits so the car renderer can show just that cell.
-import glob, json, os, re, sys
+import glob, hashlib, io, json, os, re, sys
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,13 +43,20 @@ for k, v, im in kits:
     x += im.width + PAD
     shelf = max(shelf, im.height + PAD)
 
-sizes = []
+sizes, files = [], []
+for old in os.listdir(pub):
+    if old.startswith('sheet-') and old.endswith('.webp'):
+        os.remove(os.path.join(pub, old))
 for i, sh in enumerate(sheets):
     bbox = sh.getbbox() or (0, 0, 1, 1)
     sh = sh.crop((0, 0, SHEET_W, bbox[3] + PAD))
-    sh.save(os.path.join(pub, f'sheet-{i}.webp'), 'WEBP', quality=86, method=6)
+    buf = io.BytesIO()
+    sh.save(buf, 'WEBP', quality=86, method=6)
+    name = f'sheet-{i}-{hashlib.sha256(buf.getvalue()).hexdigest()[:10]}.webp'
+    open(os.path.join(pub, name), 'wb').write(buf.getvalue())
     sizes.append([sh.width, sh.height])
+    files.append(name)
 
-out = {'sheets': sizes, 'kits': dict(sorted(data.items(), key=lambda kv: int(kv[0])))}
+out = {'sheets': sizes, 'files': files, 'kits': dict(sorted(data.items(), key=lambda kv: int(kv[0])))}
 json.dump(out, open(os.path.join(ROOT, 'src', 'data', 'ber-numbers.json'), 'w'), indent=0, ensure_ascii=False)
 print(len(data), 'kits in', len(sheets), 'sheets;', len(man) - len(data), 'not installed')

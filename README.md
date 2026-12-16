@@ -2,7 +2,7 @@
 
 A local-first React and TypeScript stock car management and racing simulator. It covers four series (Cup, O'Reilly/Xfinity/Nationwide, Truck, ARCA), five starting years (2008, 2012, 2016, 2019, 2026), and multi-season careers. The product spec is in `docs/nascar_simulator_claude_spec.md`. The historical dataset is `data/nascar_simulator_2008_2012_2016_2019_2026.csv`. Points, Chase and playoff rules come from `data/nascar_points_and_playoffs_2008_2012_2016_2019_2026.csv`.
 
-Everything runs in the browser: there is no server or account. Careers are stored in IndexedDB and can be copied, downloaded, pasted or imported as JSON. Storage never blocks play: a career opens first and saves after. Where the browser blocks or fails storage (private windows, embedded pages, storage limits), saves last for the visit and the Saves screen says so.
+Everything runs in the browser: there is no server or account. Careers are stored in IndexedDB and can be copied, pasted or imported as JSON. The Save button also downloads the career as a `.json` file (inside the Claude viewer this goes through its downloads permission, which asks you to confirm). Storage never blocks play: a career opens first and saves after. Where the browser blocks or fails storage (private windows, embedded pages, storage limits), saves last for the visit and the Saves screen says so.
 
 The app has a light and a dark mode for every era theme and series. The theme button in the top bar cycles Auto → Light → Dark; Auto follows the host page's theme, then the system setting.
 
@@ -256,7 +256,7 @@ The driver page shows each year's change and the reasons behind it.
 - **Car numbers.** BIG EVIL Racing numbers are the default everywhere a number appears (tables, the track map, car views); Rosters → Numbers can switch back to the app's own number styles. Cars whose CSV entry links a BIG EVIL Racing number kit (`ber_asset_url`) show that kit's number:
   - Number art is by [BIG EVIL Racing + Designs](https://bigevilracing.com/) (Chad Mikosz and contributors), licensed [CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/).
   - Each kit's number layers are rendered as drawn. The kit's preview background and watermark layers are hidden.
-  - The images are packed unchanged into eight sprite sheets in `public/ber/` (about 4.0 MB of WebP), with 32px gutters between kits so no neighbouring number bleeds into a chip. Each kit is drawn clipped to its own cell. `src/data/ber-numbers.json` records where each kit sits. `scripts/ber-numbers/` rebuilds them.
+  - The images are packed unchanged into eight sprite sheets in `public/ber/` (file names carry a content hash, so a browser never mixes a cached old sheet with a new layout) (about 4.0 MB of WebP), with 32px gutters between kits so no neighbouring number bleeds into a chip. Each kit is drawn clipped to its own cell. `src/data/ber-numbers.json` records where each kit sits. `scripts/ber-numbers/` rebuilds them.
   - 513 of the 520 kits the CSV links are bundled. Three were left out after visual review because their layers did not render cleanly: 318 (#21 Wood Brothers), 1305 (#82 Empire Racing) and 680 (#75 Norm Benning).
   - Four multi-number packs and digit sets (titles without a `#N`) are not bundled, because they cannot go on a single car. A kit is used only when its number matches the car's.
   - Credits appear in Rosters → Numbers, on each car's card and in History → Data details.

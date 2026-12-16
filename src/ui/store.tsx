@@ -11,6 +11,7 @@ import {
   step,
 } from '../engine';
 import { putCheckpoint, putSave } from '../storage/idb';
+import { downloadSave } from './download';
 
 export type Screen = 'home' | 'calendar' | 'race' | 'standings' | 'rosters' | 'history' | 'editor' | 'office' | 'contracts' | 'sponsors' | 'rd' | 'saves';
 
@@ -253,10 +254,19 @@ export function StoreProvider({ ds, children }: { ds: Dataset; children: React.R
     if (simRef.current) simRef.current.cancel = true;
   }, []);
 
+  /** Save in this browser and download the career as a .json file. */
   const saveNow = useCallback(async () => {
-    if (!stateRef.current) return;
-    await putSave(stateRef.current, 'manual');
-    notify('Saved.');
+    const s = stateRef.current;
+    if (!s) return;
+    const file = downloadSave(s); // start the download first, inside the click
+    let stored = true;
+    try {
+      await putSave(s, 'manual');
+    } catch {
+      stored = false;
+    }
+    const msg = await file;
+    notify(stored ? `Saved. ${msg}` : `Browser storage is unavailable. ${msg}`);
   }, [notify]);
 
   const value = useMemo<Ctx>(

@@ -1,6 +1,6 @@
 # Stock Car Season Sim
 
-A local-first React and TypeScript stock car management and racing simulator. It covers four series (Cup, O'Reilly/Xfinity/Nationwide, Truck, ARCA), five starting years (2008, 2012, 2016, 2019, 2026), and multi-season careers. The product spec is in `docs/nascar_simulator_claude_spec.md`. The historical dataset is `data/nascar_simulator_2008_2012_2016_2019_2026.csv`.
+A local-first React and TypeScript stock car management and racing simulator. It covers four series (Cup, O'Reilly/Xfinity/Nationwide, Truck, ARCA), five starting years (2008, 2012, 2016, 2019, 2026), and multi-season careers. The product spec is in `docs/nascar_simulator_claude_spec.md`. The historical dataset is `data/nascar_simulator_2008_2012_2016_2019_2026.csv`. Points, Chase and playoff rules come from `data/nascar_points_and_playoffs_2008_2012_2016_2019_2026.csv`.
 
 Everything runs in the browser: there is no server or account. Careers are stored in IndexedDB and can be copied, downloaded, pasted or imported as JSON. Storage never blocks play: a career opens first and saves after. Where the browser blocks or fails storage (private windows, embedded pages, storage limits), saves last for the visit and the Saves screen says so.
 
@@ -15,13 +15,26 @@ npm install
 npm run dev          # development server at http://localhost:5173
 npm run build        # type check (tsc -b) + production build into dist/
 npm run preview      # serve the production build at http://localhost:4173
-npm test             # Vitest engine and acceptance suite (39 tests)
+npm test             # Vitest engine and acceptance suite (63 tests)
 npm run typecheck    # type check only
 ```
 
 The production build uses relative paths (`base: './'`), so `dist/` can be served from any static host or folder. The CSV is bundled into the JavaScript (about 326 KB gzipped), so the app works offline.
 
-## How the CSV feeds the app
+## How the CSVs feed the app
+
+The points and playoffs CSV is read on top of the main CSV (`applyPointsCsv` in `src/engine/dataset.ts`). For every season and series it covers, it replaces the finish, stage and bonus points and the Chase or playoff rules, and its SEASON rows set the championship format:
+
+| Year | Cup | O'Reilly | Truck | ARCA |
+|---|---|---|---|---|
+| 2008 | 12-driver Chase, top 12 on points | season points | season points | season points |
+| 2012 | 12-driver Chase: top 10 plus 2 wild cards by wins from 11th–20th | season points | season points | season points |
+| 2016 | elimination playoffs, win and in inside the top 30 | same, top 30 | same, top 30 | season points |
+| 2019 | elimination playoffs, win and in inside the top 30 | same, top 20 | same, top 20 | season points |
+| 2026 | 16-driver cumulative Chase, points only (wins do not qualify) | same | same | season points |
+
+The import fails loudly if the two files disagree on race counts or a season is missing. Its worked examples (EXAMPLE rows) are checked in `tests/playoffs.test.ts`.
+
 
 `src/main.tsx` imports the CSV as raw text. `buildDataset` (`src/engine/dataset.ts`) then parses it with papaparse and splits it by `record_type`:
 
@@ -79,10 +92,10 @@ From those rows:
    - The racecast replays the committed race with a timing tower, a track map, cautions and stages.
    - The "replay verified" chip confirms that the replay hash matches the official result.
    - The result tabs include a line-by-line points receipt.
-4. **Standings.** Driver and owner tables per series, with:
-   - the postseason cut line
-   - postseason rounds, seeds and resets
-   - a rules registry showing each rule's CSV source
+4. **Standings.** For each series, drivers or owners, in up to three views:
+   - **Season points**: every point scored on track, never reset, with wins, top 5s, top 10s and averages (extra columns hide on phones). Drivers who scored no points here because they declared for another series are folded away.
+   - **Playoffs** (2016, 2019) or **Chase** (2008, 2012, 2026), not shown for series without a postseason. Before the cut it is the live field "if the season ended today", with how each driver is in (points leader, win, wild card, points), the cut line, the bubble and races left. In win-and-in years a winner inside the points limit is in; a winner outside it, or one who missed races, is marked. After the cut it shows the current round, drivers clinched by a win, the advancement line and gaps, eliminated drivers by round, and the champion.
+   - **Rules**: each rule with its CSV source.
 5. **GM screens.** Office (inbox, budget ledger, operations), Contracts and free agency, Sponsors (negotiate terms), and R&D (projects with quotes and progress).
 6. **Offseason.** A pipeline of steps you can run one at a time or all at once:
    - archive the season
@@ -104,7 +117,9 @@ From those rows:
    - JSON import
 8. **Saves.** Save, checkpoint (up to 12), restore, export and import JSON, switch career.
 
-Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calendar, Race, Standings, More).
+Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calendar, Race, Standings, More). The top bar keeps to two rows, with the series switch on the second; tab rows scroll sideways instead of wrapping.
+
+**Drivers and free agents.** A driver who races in more than one series is one person: rows that share a `driver_id`, or the same name under another id, become one driver, and the editor will not rename a driver onto another's name. Free agents are active drivers without a ride: during the season nobody in a car (full-time or as a guest) is listed, and in the offseason nobody already placed in a seat for next season is listed.
 
 ## How it is built
 
@@ -205,7 +220,7 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
   - Track order, dates and lap counts are approximations.
 - **Team equipment, budgets, staff and economy values are seeded** from team size, driver ratings and series. They are not historical financials.
 - **Sponsors are fictional companies.** Real sponsor names are not used.
-- **Car numbers.** Cars whose CSV entry links a BIG EVIL Racing number kit (`ber_asset_url`) show that kit's number:
+- **Car numbers.** BIG EVIL Racing numbers are the default everywhere a number appears (tables, the track map, car views); Rosters → Numbers can switch back to the app's own number styles. Cars whose CSV entry links a BIG EVIL Racing number kit (`ber_asset_url`) show that kit's number:
   - Number art is by [BIG EVIL Racing + Designs](https://bigevilracing.com/) (Chad Mikosz and contributors), licensed [CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/).
   - Each kit's number layers are rendered as drawn. The kit's preview background and watermark layers are hidden.
   - The images are packed unchanged into six sprite sheets in `public/ber/` (about 4.1 MB of WebP). `src/data/ber-numbers.json` records where each kit sits. `scripts/ber-numbers/` rebuilds them.
@@ -231,5 +246,5 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
 - **2016 has no stage racing**, per the rules rows. The 2016 O'Reilly Dash 4 Cash bonus is not simulated.
 - **ARCA points go to the starting driver and the entry**, and part-time entries are flagged.
 - **Drivers can run in several series.** Driver points follow each era's declaration rules, and owner points are always by entry.
-- **Retirement ages.** The CSV value is used, with one correction. Under `historical_last_regular_campaign_proxy` the CSV gives the age of a driver's last full-time season in real life, which is usually a lost ride rather than a retirement (e.g. Tyler Dippel at 19). Where that proxy is under 38, the sim replaces it with a seeded estimate of 38–45, at least four seasons away. Rides are still lost through the simulated contract market. The driver page shows the CSV value next to the estimate. Announced retirements, deceased drivers and proxies of 38 or more keep the CSV value. Older saves are migrated once (save version 4). Retirement ages set in the editor are kept. Likely retirements are shown to GMs before the offseason.
+- **Retirement ages.** The CSV value is used, with one correction. Under `historical_last_regular_campaign_proxy` the CSV gives the age of a driver's last full-time season in real life, which is usually a lost ride rather than a retirement (e.g. Tyler Dippel at 19). Where that proxy is under 38, the sim replaces it with a seeded estimate of 38–45, at least four seasons away. Rides are still lost through the simulated contract market. The driver page shows the CSV value next to the estimate. Announced retirements, deceased drivers and proxies of 38 or more keep the CSV value. Older saves are migrated once (save version 4). Save version 5 adds season points (rebuilt from race receipts when an older save loads) and how each postseason driver qualified. Retirement ages set in the editor are kept. Likely retirements are shown to GMs before the offseason.
 - **Rating changes over time are simulated** from the CSV's development and decline rates and potential. Ratings in other series are derived and labeled "derived".

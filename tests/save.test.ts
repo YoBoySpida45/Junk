@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { createCareer, exportSave, importSave, migrate, SAVE_VERSION } from '../src/engine';
-import { loadDataset } from './helpers';
+import { createCareer, exportSave, importSave, migrate, SAVE_VERSION, SERIES } from '../src/engine';
+import { completedSeason, loadDataset } from './helpers';
 
 const ds = loadDataset();
 
@@ -30,6 +30,23 @@ describe('saves', () => {
     expect(m.editor.log).toEqual([]);
     expect(m.gm.autoApprove).toBe(true);
     expect((m.projects as any).p.weeksDone).toBe(4);
+  });
+
+  test('a version-4 save rebuilds season points from the race receipts', () => {
+    const done = completedSeason(2019);
+    const old: any = structuredClone(done);
+    old.version = 4;
+    for (const x of SERIES) for (const k of ['driver', 'owner'] as const) {
+      for (const c of Object.values(old.ledgers[x][k].comps) as any[]) delete c.seasonPoints;
+      delete old.ledgers[x][k].post.via;
+    }
+    const m = migrate(old);
+    expect(m.version).toBe(SAVE_VERSION);
+    for (const x of SERIES) for (const k of ['driver', 'owner'] as const) {
+      const l = m.ledgers[x][k];
+      for (const c of Object.values(l.comps)) expect(c.seasonPoints).toBe(done.ledgers[x][k].comps[c.id].seasonPoints);
+      for (const id of l.post.qualifiers) expect(l.post.via?.[id]).toBe('points');
+    }
   });
 
   test('newer or malformed saves are refused', () => {

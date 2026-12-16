@@ -4,10 +4,16 @@ import { Livery } from './types';
 const FIRST = ['Cody', 'Mason', 'Tyler', 'Garrett', 'Dalton', 'Wyatt', 'Brock', 'Trent', 'Colby', 'Jared', 'Landen', 'Reid', 'Silas', 'Grady', 'Hollis', 'Easton', 'Bryson', 'Kellan', 'Rhett', 'Dawson', 'Tanner', 'Cale', 'Jace', 'Weston', 'Ellis', 'Nolan', 'Bennett', 'Corbin', 'Darian', 'Emmett', 'Fletcher', 'Harlan', 'Ivan', 'Jett', 'Kody', 'Lane', 'Marlon', 'Nash', 'Orrin', 'Pierce', 'Quinn', 'Ridley', 'Sawyer', 'Tate', 'Ulysses', 'Vance', 'Waylon', 'Zane', 'Avery', 'Brynn', 'Callie', 'Dana', 'Emery', 'Frankie', 'Harper', 'Jordyn', 'Kenzie', 'Logan', 'Morgan', 'Reese', 'Sloane', 'Toni'];
 const LAST = ['Arbogast', 'Bellweather', 'Calloway', 'Dunmore', 'Eckhart', 'Fairbanks', 'Gaddis', 'Halverson', 'Ingram', 'Jessup', 'Kincaid', 'Lockhart', 'Merriweather', 'Northcutt', 'Overstreet', 'Pruitt', 'Quarles', 'Rutledge', 'Sorensen', 'Tolliver', 'Underhill', 'Vickery', 'Whitlock', 'Yarbrough', 'Zeller', 'Ashcraft', 'Blevins', 'Crowder', 'Delacroix', 'Easterly', 'Fenwick', 'Gentry', 'Holloway', 'Isley', 'Jowers', 'Kettering', 'Langford', 'McAlister', 'Nunley', 'Ogletree', 'Pendley', 'Redmond', 'Stringer', 'Thibodeaux', 'Varney', 'Wheatley', 'Ambrose', 'Brannigan', 'Cottrell', 'Dempsey', 'Elrod', 'Faircloth', 'Grissom', 'Huckabee', 'Kilgore', 'Lassiter', 'Mabry', 'Norwood', 'Pickett', 'Rountree', 'Satterfield', 'Treadway'];
 
+/** A name compared for identity: case, punctuation and spacing ignored ("A.J. Allmendinger" = "AJ Allmendinger"). */
+export function normName(n: string): string {
+  return n.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
 export function fictionalName(rng: Rng, used: Set<string>): string {
+  const taken = new Set([...used].map(normName));
   for (let i = 0; i < 200; i++) {
     const n = `${rng.pick(FIRST)} ${rng.pick(LAST)}`;
-    if (!used.has(n)) {
+    if (!used.has(n) && !taken.has(normName(n))) {
       used.add(n);
       return n;
     }

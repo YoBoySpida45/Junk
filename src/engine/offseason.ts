@@ -332,9 +332,31 @@ export function resolveContracts(state: CareerState, ds: Dataset) {
   void ds;
 }
 
+/**
+ * Drivers with a seat, who are never listed as free agents. During the
+ * season (and the offseason until contract review settles next year's seats)
+ * that is everyone in an active entry, full-time or as a guest; afterwards it
+ * is everyone already placed in a seat for next season.
+ */
+export function seatedDriverIds(state: CareerState): Set<string> {
+  const ids = new Set<string>();
+  const planning = state.phase === 'offseason' && !!state.offseason?.done.contracts;
+  for (const e of Object.values(state.entries)) {
+    if (!e.active) continue;
+    if (e.nextYearDriverId) ids.add(e.nextYearDriverId);
+    if (planning) continue;
+    if (e.driverId && !state.offseason?.released.includes(e.driverId)) ids.add(e.driverId);
+    for (const g of e.guests) ids.add(g.driverId);
+  }
+  return ids;
+}
+
+/** Drivers free to sign for next season: active, unseated and without a full-time deal beyond this year. */
 export function freeAgents(state: CareerState): Driver[] {
   const next = state.year + 1;
-  return Object.values(state.drivers).filter((d) => !d.retired && !Object.values(state.contracts).some((c) => c.driverId === d.id && c.role === 'full_time' && c.endYear >= next));
+  const seated = seatedDriverIds(state);
+  const signed = new Set(Object.values(state.contracts).filter((c) => c.role === 'full_time' && c.endYear >= next).map((c) => c.driverId));
+  return Object.values(state.drivers).filter((d) => !d.retired && !seated.has(d.id) && !signed.has(d.id));
 }
 
 export function openings(state: CareerState): Entry[] {

@@ -3,6 +3,7 @@
 // cloned draft so a failed command never leaves partial changes.
 import { Dataset } from './dataset';
 import { salaryFor } from './econ';
+import { normName } from './identity';
 import { MIN_AGE } from './eligibility';
 import { freeAgents, releaseDriver, signForNextYear } from './offseason';
 import { clampSkills, convertSkills, driverOvr, ovr } from './ratings';
@@ -92,6 +93,10 @@ export function validateEdit(state: CareerState, ds: Dataset, cmd: EditCommand):
       }
       const p = cmd.patch;
       if (p.name !== undefined && !p.name.trim()) err('Name cannot be empty.');
+      else if (p.name !== undefined) {
+        const twin = Object.values(state.drivers).find((x) => x.id !== d.id && normName(x.name) === normName(p.name!));
+        if (twin) err(`${twin.name} already exists: one name is one driver, who can race in more than one series.`);
+      }
       if (!inRange(p.age, 14, 70)) err('Age must be 14–70.');
       if (!inRange(p.potential, 1, 99)) err('Potential must be 1–99.');
       if (!inRange(p.devRate, 0, 6)) err('Development rate must be 0–6 points/year.');

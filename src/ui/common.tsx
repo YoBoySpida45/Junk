@@ -144,8 +144,8 @@ export function useSort<K extends string>(initial: K, dir: SortDir = 1) {
       setD(1);
     }
   };
-  const Th = ({ k, children, num }: { k: K; children: React.ReactNode; num?: boolean }) => (
-    <th aria-sort={key === k ? (d === 1 ? 'ascending' : 'descending') : 'none'} className={num ? 'num' : undefined}>
+  const Th = ({ k, children, num, className }: { k: K; children: React.ReactNode; num?: boolean; className?: string }) => (
+    <th aria-sort={key === k ? (d === 1 ? 'ascending' : 'descending') : 'none'} className={[num ? 'num' : '', className ?? ''].filter(Boolean).join(' ') || undefined}>
       <button onClick={() => toggle(k)}>
         {children}
         {key === k ? (d === 1 ? ' ▲' : ' ▼') : ''}

@@ -66,8 +66,29 @@ function RosterLists() {
       ) : tab === 'numbers' ? (
         <NumbersGallery entries={ents} />
       ) : (
-        <DriverTable drivers={tab === 'drivers' ? driversIn(s, ui.series) : freeAgents(s).filter((d) => d.homeSeries === ui.series)} series={ui.series} />
+        tab === 'drivers' ? <DriverTable drivers={driversIn(s, ui.series)} series={ui.series} /> : <FreeAgentList />
       )}
+    </>
+  );
+}
+
+function FreeAgentList() {
+  const { state, ui } = useStore();
+  const s = state!;
+  const fa = freeAgents(s);
+  const off = s.phase === 'offseason';
+  if (!fa.length)
+    return (
+      <section className="card">
+        <p className="muted">
+          {off && !s.offseason?.done.contracts ? 'The market opens at contract review: drivers whose deals are not renewed become free agents then.' : off ? 'No free agents right now: every active driver has a seat for next season.' : 'Every active driver has a ride this season. Drivers whose deals end this year reach the market in the offseason.'}
+        </p>
+      </section>
+    );
+  return (
+    <>
+      <p className="small muted">{off ? 'Drivers without a seat for next season' : 'Active drivers without a ride this season'} · all series, rated for {SERIES_SHORT[ui.series]}.</p>
+      <DriverTable drivers={fa} series={ui.series} />
     </>
   );
 }

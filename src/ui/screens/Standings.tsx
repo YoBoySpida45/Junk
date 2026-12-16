@@ -22,7 +22,7 @@ import { useStore } from '../store';
 type View = 'season' | 'post' | 'rules';
 type Kind = 'driver' | 'owner';
 
-const VIA_LABEL: Record<GridVia, string> = { leader: 'Points leader', win: 'Win', wildcard: 'Wild card', points: 'Points' };
+const VIA_LABEL: Record<GridVia, string> = { leader: 'Leader', win: 'Win', wildcard: 'Wild card', points: 'Points' };
 const VIA_CHIP: Record<GridVia, string> = { leader: 'good', win: 'good', wildcard: 'sim', points: '' };
 
 /** "Playoffs" for the elimination era, "Chase" for the Chase formats, null for season-long points. */
@@ -170,12 +170,12 @@ function SeasonView({ kind }: { kind: Kind }) {
                 <th className="num">Pts</th>
                 <th className="num">Gap</th>
                 <Th k="wins" num>W</Th>
-                <Th k="top5" num>T5</Th>
+                <Th k="top5" num className="hide-sm">T5</Th>
                 <Th k="top10" num>T10</Th>
-                <Th k="starts" num>Sts</Th>
-                {p.stage ? <Th k="stage" num>Stg W</Th> : null}
-                <Th k="led" num>Led</Th>
-                <Th k="avg" num>Avg</Th>
+                <Th k="starts" num className="hide-sm">Sts</Th>
+                {p.stage ? <Th k="stage" num className="hide-sm">Stg W</Th> : null}
+                <Th k="led" num className="hide-sm">Led</Th>
+                <Th k="avg" num className="hide-sm">Avg</Th>
               </tr>
             </thead>
             <tbody>
@@ -276,6 +276,7 @@ function Projection({ p, l, kind }: { p: RuleProfile; l: Ledger; kind: Kind }) {
   const firstOut = outside[0];
   const bubble = outside.slice(0, 8);
   const minStarts = p.format === 'elimination' && kind === 'driver' ? Math.max(0, run - 3) : 0;
+  const showVia = p.format === 'elimination' || p.format === 'chase_wildcard'; // points-only Chases need no reason column
   return (
     <section className="card">
       <div className="card-head">
@@ -291,9 +292,9 @@ function Projection({ p, l, kind }: { p: RuleProfile; l: Ledger; kind: Kind }) {
                 <th className="num">Spot</th>
                 <th>#</th>
                 <th>{kind === 'driver' ? 'Driver' : 'Entry'}</th>
-                <th>In by</th>
+                {showVia ? <th>In by</th> : null}
                 <th className="num">Pts</th>
-                <th className="num">W</th>
+                <th className="num hide-sm">W</th>
                 <th className="num">± cut</th>
                 <th className="num hide-sm">Pts rank</th>
               </tr>
@@ -308,10 +309,10 @@ function Projection({ p, l, kind }: { p: RuleProfile; l: Ledger; kind: Kind }) {
                     <td className="num">{i + 1}</td>
                     <td><NumChip number={c.number} entry={entryFor(s, ui.series, kind, c)} /></td>
                     <td className="namecell"><Name c={c} kind={kind} s={s} /></td>
-                    <td><span className={`chip ${VIA_CHIP[g.via]}`}>{VIA_LABEL[g.via]}{g.via === 'win' && c.wins > 1 ? ` ×${c.wins}` : ''}</span></td>
+                    {showVia ? <td>{g.via === 'points' ? <span className="muted small">Points</span> : <span className={`chip ${VIA_CHIP[g.via]}`} title={g.via === 'leader' ? 'Regular-season points leader' : undefined}>{VIA_LABEL[g.via]}{g.via === 'win' && c.wins > 1 ? ` ×${c.wins}` : ''}</span>}</td> : null}
                     <td className="num"><b>{c.points}</b></td>
-                    <td className="num">{c.wins}</td>
-                    <td className="num">{gap === null ? <span className="muted">locked</span> : signed(gap)}</td>
+                    <td className="num hide-sm">{c.wins}</td>
+                    <td className="num">{gap === null ? <span className="muted">—</span> : signed(gap)}</td>
                     <td className="num hide-sm muted">{g.pointsRank}</td>
                   </tr>
                 );
@@ -325,13 +326,13 @@ function Projection({ p, l, kind }: { p: RuleProfile; l: Ledger; kind: Kind }) {
                     <td className="num muted">—</td>
                     <td><NumChip number={c.number} entry={entryFor(s, ui.series, kind, c)} /></td>
                     <td className="namecell"><Name c={c} kind={kind} s={s} /></td>
-                    <td>
+                    {showVia ? <td>
                       {missed ? <span className="chip warn" title={`Needs ${minStarts}+ starts so far`}>Missed races</span>
                         : winOutside ? <span className="chip warn">Win, outside top {p.winnerTopN}</span>
-                        : <span className="muted small">Out</span>}
-                    </td>
+                        : c.wins ? <span className="muted small">{c.wins} W</span> : <span className="muted small">Out</span>}
+                    </td> : null}
                     <td className="num">{c.points}</td>
-                    <td className="num">{c.wins}</td>
+                    <td className="num hide-sm">{c.wins}</td>
                     <td className="num bad-t">{cutComp ? signed(c.points - cutComp.points) : ''}</td>
                     <td className="num hide-sm muted">{rank}</td>
                   </tr>
@@ -341,7 +342,7 @@ function Projection({ p, l, kind }: { p: RuleProfile; l: Ledger; kind: Kind }) {
           </table>
         </div>
       )}
-      {run ? <p className="tiny muted">If the regular season ended today. The thick line is the cut; "± cut" is points above the first driver out, or behind the last driver in on points.</p> : null}
+      {run ? <p className="tiny muted">If the regular season ended today. The thick line is the cut. "± cut" is the margin over the first driver out, or the deficit to the last driver in on points; winners and the leader are locked in (—).</p> : null}
       <FormatDetails p={p} l={l} />
     </section>
   );
@@ -400,7 +401,7 @@ function PostTable({ p, l, kind }: { p: RuleProfile; l: Ledger; kind: Kind }) {
               <th>{kind === 'driver' ? 'Driver' : 'Entry'}</th>
               <th className="num">Pts</th>
               <th>{elim ? 'Status' : 'Gap'}</th>
-              <th className="num">{elim ? 'Rd W' : 'W'}</th>
+              <th className={`num${elim ? ' hide-sm' : ''}`}>{elim ? 'Rd W' : 'W'}</th>
               {elim && p.playoffPerWin ? <th className="num hide-sm">PO pts</th> : null}
               <th className="num hide-sm">Seed</th>
             </tr>
@@ -423,7 +424,7 @@ function PostTable({ p, l, kind }: { p: RuleProfile; l: Ledger; kind: Kind }) {
                       : r.state === 'below' ? <span className="chip bad">{r.gap === null ? 'Below' : r.gap}</span>
                       : <span className="muted">{r.gap === null ? 'Leader' : r.gap}</span>}
                   </td>
-                  <td className="num">{winsLabel(c)}</td>
+                  <td className={`num${elim ? ' hide-sm' : ''}`}>{winsLabel(c)}</td>
                   {elim && p.playoffPerWin ? <td className="num hide-sm">{c.playoffPoints}</td> : null}
                   <td className="num hide-sm muted">{r.seed ?? '—'}</td>
                 </tr>

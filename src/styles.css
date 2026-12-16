@@ -370,3 +370,8 @@ ul.plain li.clickable { cursor: pointer; }
 @media (max-width: 899px) {
   .ld-pts .tiny { display: block; }
 }
+@media (max-width: 899px) {
+  .tbl .namecell { min-width: 6.5rem; }
+  .tbl.standings th, .tbl.standings td { padding-inline: .22rem; }
+  .tbl.standings .numchip.ber { width: 2.3em; height: 1.4em; }
+}

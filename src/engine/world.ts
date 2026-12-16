@@ -3,7 +3,7 @@
 import { buildCalendar, CALENDAR_FIXTURE } from './calendar';
 import { Dataset, DriverRow, EntryRow } from './dataset';
 import { ECON, salaryFor } from './econ';
-import { fictionalName, fictionalSponsor, liveryFor, slug } from './identity';
+import { fictionalName, fictionalSponsor, liveryFor, normName, slug } from './identity';
 import { completeSeriesSkills, ovr, SERIES_OFFSET, skillsForOvr } from './ratings';
 import { Rng, clamp, deriveSeed, hashString } from './rng';
 import { ruleProfile } from './rules';
@@ -275,17 +275,24 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
 
   // Drivers: one identity per driver_id, with series-specific opening ratings.
   const rows = ds.drivers.filter((d) => d.season === era);
-  const byId = new Map<string, DriverRow[]>();
+  // Rows with the same driver_id, or the same name under another id, are one
+  // person racing in more than one series.
+  const byName = new Map<string, DriverRow[]>();
+  const keyOfId = new Map<string, string>();
   for (const r of rows) {
-    if (!byId.has(r.driverId)) byId.set(r.driverId, []);
-    byId.get(r.driverId)!.push(r);
+    const key = keyOfId.get(r.driverId) ?? normName(r.name);
+    keyOfId.set(r.driverId, key);
+    if (!byName.has(key)) byName.set(key, []);
+    byName.get(key)!.push(r);
   }
-  for (const [, rs] of byId) {
+  const alias = new Map<string, string>();
+  for (const [, rs] of byName) {
     const d = driverFromRows(rs, era);
     state.drivers[d.id] = d;
+    for (const r of rs) alias.set(r.driverId, d.id);
   }
   const usedNames = new Set(Object.values(state.drivers).map((d) => d.name));
-  const nameToId = new Map(Object.values(state.drivers).map((d) => [d.name.toLowerCase(), d.id]));
+  const nameToId = new Map(Object.values(state.drivers).map((d) => [normName(d.name), d.id]));
 
   // Organizations and the entry inventory.
   const entryRows = ds.entries.filter((e) => e.season === era);
@@ -322,11 +329,12 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
   for (const r of seedRows) {
     const e = state.entries[entryIdFor(r.series, r.team, r.carNumber)];
     if (!e) continue;
+    const did = alias.get(r.driverId) ?? r.driverId;
     if (!e.active) {
       e.active = true;
-      e.driverId = r.driverId;
-    } else if (e.driverId !== r.driverId) {
-      e.guests.push({ driverId: r.driverId, races: r.starts ?? 1 }); // shared ride
+      e.driverId = did;
+    } else if (e.driverId !== did && !e.guests.some((g) => g.driverId === did)) {
+      e.guests.push({ driverId: did, races: r.starts ?? 1 }); // shared ride
     }
   }
 
@@ -355,7 +363,7 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
       e.driverId = d.id;
       // Genuine part-time drivers (rated elsewhere this season) keep their assigned races.
       for (const g of f.rotation) {
-        const gid = nameToId.get(g.name.toLowerCase());
+        const gid = nameToId.get(normName(g.name));
         if (!gid || !g.starts) continue;
         const gd = state.drivers[gid];
         const ownSeat = Object.values(state.entries).some((x) => x.active && x.series === series && x.driverId === gid);

@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
+  buyOutDriver,
+  checkTransfer,
   driverOvr,
+  transferAsk,
   ECON,
+  Driver,
   Entry,
   extendContract,
   FAOffer,
@@ -221,11 +225,74 @@ function FreeAgency() {
           </div>
         </section>
       ) : null}
+      {entry && open.length ? <TransferMarket entry={entry} /> : null}
       <section className="card">
         <h2>Your offers</h2>
         <OfferList offers={o.offers.filter((f) => f.byPlayer)} />
       </section>
     </>
+  );
+}
+
+/** Drivers signed elsewhere for next season who would move to this seat, with the buyout it costs. */
+function TransferMarket({ entry }: { entry: Entry }) {
+  const { ds, state, mutate, notify } = useStore();
+  const s = state!;
+  const [years, setYears] = useState(2);
+  const rows = useMemo(() => {
+    const out: { d: Driver; from: Entry; ask: number; fee: number; promotion: boolean }[] = [];
+    for (const from of Object.values(s.entries)) {
+      if (!from.active || !from.nextYearDriverId || from.id === entry.id) continue;
+      const d = s.drivers[from.nextYearDriverId];
+      if (!d) continue;
+      const ask = transferAsk(s, entry.id, d.id);
+      const chk = checkTransfer(s, entry.id, d.id, ask, { byPlayer: true });
+      if (chk.ok) out.push({ d, from, ask, fee: chk.fee, promotion: chk.promotion });
+    }
+    return out.sort((a, b) => driverOvr(b.d, entry.series) - driverOvr(a.d, entry.series)).slice(0, 40);
+  }, [s, entry]);
+  return (
+    <section className="card">
+      <h2>Buyouts and promotions for #{entry.number}</h2>
+      <p className="small muted">Drivers already signed for next season who would move to this seat: a higher series, or a better car in the same series. You pay their current team the buyout; your own drivers move up for free. AI teams make these moves too.</p>
+      <label className="field" style={{ maxWidth: 160 }}>
+        Contract years
+        <input type="number" min={1} max={4} value={years} onChange={(x) => setYears(Number(x.target.value))} />
+      </label>
+      {rows.length ? (
+        <div className="tblwrap">
+          <table className="tbl">
+            <thead><tr><th>Driver</th><th>Now</th><th className="num">OVR</th><th className="num">Age</th><th className="num">Buyout</th><th className="num">Salary</th><th></th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.d.id}>
+                  <td><DriverLink id={r.d.id} /></td>
+                  <td className="small"><NumChip entry={r.from} /> {SERIES_SHORT[r.from.series]} · {s.orgs[r.from.orgId]?.name}</td>
+                  <td className="num">{driverOvr(r.d, entry.series)}</td>
+                  <td className="num">{r.d.age}</td>
+                  <td className="num">{r.promotion ? 'none' : money(r.fee)}</td>
+                  <td className="num">{money(r.ask)}</td>
+                  <td>
+                    <button
+                      className="btn small primary"
+                      onClick={() => {
+                        let err: string | null = null;
+                        const m = mutate((st) => { err = buyOutDriver(st, ds, entry.id, r.d.id, r.ask, years); });
+                        notify(m ?? err ?? (r.promotion ? `${r.d.name} promoted to #${entry.number}.` : `${r.d.name} bought out for ${money(r.fee)} and signed for #${entry.number}.`));
+                      }}
+                    >
+                      {r.promotion ? 'Promote' : 'Buy out'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted small">No signed driver would move to this seat right now.</p>
+      )}
+    </section>
   );
 }
 

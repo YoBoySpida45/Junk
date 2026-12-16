@@ -349,6 +349,27 @@ function OffseasonPanel() {
             <p className="muted">Nothing yet.</p>
           )}
         </section>
+        {o.moves?.length ? (
+          <section className="card">
+            <h2>Driver moves</h2>
+            <ul className="plain small">
+              {o.moves.map((m) => {
+                const a = s.entries[m.fromEntryId];
+                const b = s.entries[m.toEntryId];
+                return (
+                  <li key={m.driverId}>
+                    <span className={`chip ${m.kind === 'transfer' ? 'warn' : 'good'}`}>{m.kind === 'transfer' ? 'Transfer' : m.kind === 'promotion' ? 'Promotion' : 'Step up'}</span>
+                    <DriverLink id={m.driverId} />
+                    <span className="muted">
+                      {SERIES_SHORT[a.series]} {s.orgs[a.orgId]?.name} #{a.number} → {SERIES_SHORT[b.series]} {s.orgs[b.orgId]?.name} #{b.number}
+                      {m.fee ? ` · buyout ${money(m.fee)}` : ''}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
         {s.history.length && s.history[s.history.length - 1].year === s.year ? (
           <section className="card">
             <h2>{s.year} champions</h2>

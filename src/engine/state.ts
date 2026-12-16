@@ -136,6 +136,8 @@ export interface OffseasonState {
   released: string[];
   retired: string[];
   prospects: string[];
+  /** Drivers who changed teams under contract this offseason (promotions, step-ups, same-series transfers). */
+  moves?: { driverId: string; fromEntryId: string; toEntryId: string; fee: number; kind: 'promotion' | 'step_up' | 'transfer' }[];
 }
 
 export interface GMState {

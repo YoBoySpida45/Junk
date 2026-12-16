@@ -2,7 +2,9 @@ import { clamp } from './rng';
 import { Driver, SeriesId, SERIES, SKILL_KEYS, SKILL_WEIGHTS, Skills, TrackType } from './types';
 
 /** Calibration offsets from the CSV METHOD ratings_calibration row (simulator settings). */
-export const SERIES_OFFSET: Record<SeriesId, number> = { CUP: 0, OREILLY: 3, TRUCK: 5, ARCA: 8 };
+// Rating gap between series scales, from drivers the CSV rates in two series (a Cup rating sits about 6 below the
+// same driver's O'Reilly rating and further below Truck and ARCA ones).
+export const SERIES_OFFSET: Record<SeriesId, number> = { CUP: 0, OREILLY: 7, TRUCK: 12, ARCA: 20 };
 
 export function ovrRaw(s: Skills): number {
   let t = 0;

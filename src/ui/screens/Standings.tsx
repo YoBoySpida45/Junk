@@ -518,7 +518,7 @@ function Registry() {
   const p = profileFor(s, ds, ui.series);
   return (
     <section className="card">
-      <h2>Rules · {p.seriesName} ({s.startEra} rules)</h2>
+      <h2>Rules · {p.seriesName} ({s.rulesEra} rules)</h2>
       <p className="small">
         Finish points: {p.finish.slice(0, 10).join(', ')}{p.finish.length > 10 ? `, … (${p.finish.length} positions)` : ''}.
         {p.stage ? ` Stage points top ${p.stage.length}: ${p.stage.join(', ')}.` : ' No stage points.'}

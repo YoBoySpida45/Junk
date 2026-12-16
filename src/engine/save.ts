@@ -98,7 +98,14 @@ const v4to5: Migration = (s) => {
   return s;
 };
 
-const MIGRATIONS: Record<number, Migration> = { 1: v1to2, 2: v2to3, 3: v3to4, 4: v4to5 };
+/** v5 -> v6: the rules year is stored per season (it moves on as the years pass); the season in progress keeps its rules. */
+const v5to6: Migration = (s) => {
+  s.rulesEra = s.rulesEra ?? s.startEra;
+  s.version = 6;
+  return s;
+};
+
+const MIGRATIONS: Record<number, Migration> = { 1: v1to2, 2: v2to3, 3: v3to4, 4: v4to5, 5: v5to6 };
 
 export function migrate(raw: any): CareerState {
   if (!raw || typeof raw !== 'object') throw new Error('Not a save file.');

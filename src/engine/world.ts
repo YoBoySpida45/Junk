@@ -7,7 +7,7 @@ import { fictionalName, fictionalSponsor, liveryFor, normName, slug } from './id
 import { completeSeriesSkills, ovr, SERIES_OFFSET, skillsForOvr } from './ratings';
 import { Rng, clamp, deriveSeed, hashString } from './rng';
 import { ruleProfile } from './rules';
-import { CareerState, Competitor, Ledger, SAVE_VERSION } from './state';
+import { CareerState, Competitor, eraForYear, Ledger, SAVE_VERSION } from './state';
 import {
   Contract,
   DEFAULT_STRATEGY,
@@ -244,6 +244,7 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
     name: o.name ?? `${era} ${o.mode === 'gm' ? 'GM' : 'Watch'} career`,
     seed: o.seed,
     startEra: era,
+    rulesEra: era,
     year: era,
     seasonNumber: 1,
     mode: o.mode,
@@ -455,6 +456,31 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
   return state;
 }
 
+/**
+ * A clearly labeled fictional entrant for a series, with no driver yet: used
+ * when a rules change grows the grid. The seat is filled through free agency.
+ */
+export function addFictionalEntrant(state: CareerState, ds: Dataset, series: SeriesId, era: Era): Entry {
+  const prof = ruleProfile(ds, era, series);
+  const taken = new Set(Object.values(state.entries).filter((e) => e.series === series && e.active).map((e) => e.number));
+  let n = 90;
+  while (taken.has(String(n)) || state.entries[entryIdFor(series, 'Independent Entrant (fictional)', String(n))]?.active) n++;
+  const team = 'Independent Entrant (fictional)';
+  const id = entryIdFor(series, team, String(n));
+  const oid = orgIdFor(team);
+  if (!state.orgs[oid]) state.orgs[oid] = { ...fictionalOrg(oid, team) };
+  const old = state.entries[id];
+  const e: Entry = old ?? { ...newEntry({ recordType: 'ENTRY', season: era, series, seriesName: prof.seriesName, carNumber: String(n), team, manufacturer: 'Chevrolet', entryStatus: 'fictional', scheduledRaces: prof.scheduledRaces, entryStarts: null, entryStartsEstimate: null, rotationRaw: null, rotation: [], ber: { match: null, url: null, title: null, series: null, year: null, categoryUrl: null }, fillPriority: null, entryStatsBasis: null, details: null }, era), historical: null, fictional: true, ber: null };
+  e.active = true;
+  e.driverId = null;
+  e.nextYearDriverId = null;
+  e.guests = [];
+  state.entries[id] = e;
+  const org = state.orgs[oid];
+  if (!org.perf[series]) org.perf[series] = perfFrom(50, Rng.from(state.seed, 'entrant', state.year, id));
+  return e;
+}
+
 export function fictionalOrg(id: string, name: string): Org {
   return {
     id,
@@ -533,7 +559,8 @@ export function goalFor(type: SponsorDeal['goal']['type'], rep: number): Sponsor
 
 /** Build the calendar, ledgers and per-race lineup schedules for state.year. */
 export function prepareSeason(state: CareerState, ds: Dataset) {
-  state.calendar = buildCalendar(ds, state.startEra, state.year, state.seed);
+  state.rulesEra = eraForYear(state.year);
+  state.calendar = buildCalendar(ds, state.rulesEra, state.year, state.seed);
   state.results = {};
   state.week = 1;
   state.weeksClosed = [];
@@ -551,7 +578,7 @@ export function prepareSeason(state: CareerState, ds: Dataset) {
 /** Assign which driver runs each points race for every active entry (shared rides / guests). */
 export function buildSchedules(state: CareerState, ds: Dataset) {
   for (const s of SERIES) {
-    const prof = ruleProfile(ds, state.startEra, s);
+    const prof = ruleProfile(ds, state.rulesEra, s);
     const n = prof.scheduledRaces;
     const ents = Object.values(state.entries).filter((e) => e.series === s && e.active);
     const used: Record<number, Set<string>> = {};

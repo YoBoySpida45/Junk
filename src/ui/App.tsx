@@ -67,7 +67,7 @@ export function App() {
     window.scrollTo?.({ top: 0 });
   }, [state?.saveId]);
 
-  const era = state?.startEra ?? 2026;
+  const era = state?.rulesEra ?? state?.startEra ?? 2026;
   const cls = `app era-${era} series-${ui.series} mode-${mode}`;
   if (boot) return <div className={cls} style={{ placeItems: 'center' }}><p className="muted">Loading…</p></div>;
   if (!state)
@@ -117,7 +117,7 @@ function Shell() {
   const s = state!;
   const nav = NAV.filter((n) => !n.gm || s.mode === 'gm');
   const Screen = SCREENS[ui.screen];
-  const yearLabel = s.year === s.startEra ? `${s.year}` : `${s.year} · ${s.startEra} rules`;
+  const yearLabel = s.year === s.rulesEra ? `${s.year}` : `${s.year} · ${s.rulesEra} rules`;
   return (
     <>
       <header className="topbar">
@@ -125,7 +125,7 @@ function Shell() {
           Stock Car Season Sim
           <small>{s.mode === 'gm' ? `GM · ${s.orgs[s.playerOrgId ?? '']?.name ?? ''}` : 'Watch mode · commissioner'}</small>
         </div>
-        <span className="yearchip" title={`Running year ${s.year}; era rules and visuals from ${s.startEra}`}>
+        <span className="yearchip" title={`Running year ${s.year}; rules and look from ${s.rulesEra} (career started ${s.startEra})`}>
           {yearLabel}
           {s.phase === 'offseason' ? ' · Offseason' : ` · Wk ${Math.min(s.week, 40)}`}
         </span>

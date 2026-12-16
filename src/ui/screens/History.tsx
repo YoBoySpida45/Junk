@@ -134,10 +134,10 @@ function DataDetails() {
   const incomplete = useMemo(
     () =>
       ds.drivers
-        .filter((r) => r.season === s.startEra)
+        .filter((r) => r.season === s.rulesEra)
         .map((r) => ({ r, missing: (['starts', 'rank', 'officialPoints', 'age', 'avgFinish', 'lapsLed'] as const).filter((k) => r[k] === null) }))
         .filter((x) => x.missing.length),
-    [ds, s.startEra],
+    [ds, s.rulesEra],
   );
   const fictional = Object.values(s.drivers).filter((d) => d.fictional && !d.retired).length;
   return (
@@ -157,10 +157,10 @@ function DataDetails() {
         <p className="small"><span className="chip sim">{CALENDAR_FIXTURE.label}</span> {CALENDAR_FIXTURE.source}</p>
       </section>
       <section className="card">
-        <h2>Season sources ({s.startEra})</h2>
+        <h2>Season sources ({s.rulesEra})</h2>
         <ul className="small">
           {SERIES.map((x) => {
-            const row = ds.seasons.find((r) => r.season === s.startEra && r.series === x)!;
+            const row = ds.seasons.find((r) => r.season === s.rulesEra && r.series === x)!;
             return (
               <li key={x}>
                 <b>{seriesName(s, ds, x)}</b>: {row.scheduledRaces} races, grid target {row.gridTarget}{row.gridTargetBasis ? ` (${row.gridTargetBasis})` : ''}.{' '}
@@ -197,7 +197,7 @@ function DataDetails() {
         <p className="small muted">Cars without a matching kit, or renumbered in the editor, use the simulator&apos;s original number styles (Rosters → Numbers can switch every car to them).</p>
       </section>
       <section className="card">
-        <h2>Incomplete records ({s.startEra})</h2>
+        <h2>Incomplete records ({s.rulesEra})</h2>
         <p className="tiny muted">Fields blank in the source are shown as unavailable.</p>
         <div className="tblwrap">
           <table className="tbl">

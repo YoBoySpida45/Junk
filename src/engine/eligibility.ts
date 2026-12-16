@@ -16,7 +16,7 @@ export function driverEligibleIn(p: RuleProfile, d: Driver | undefined, series: 
 }
 
 export function profileFor(state: CareerState, ds: Dataset, series: SeriesId) {
-  return ruleProfile(ds, state.startEra, series);
+  return ruleProfile(ds, state.rulesEra ?? state.startEra, series);
 }
 
 export function ownerName(state: CareerState, entryId: string): string {

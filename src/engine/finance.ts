@@ -96,7 +96,7 @@ export function sponsorProgress(state: CareerState, ev: RaceEvent, rec: RaceReco
 export function goalCompletion(state: CareerState, ds: Dataset, s: SponsorDeal): number {
   const e = state.entries[s.entryId];
   if (!e) return 0;
-  const prof = ruleProfile(ds, state.startEra, e.series);
+  const prof = ruleProfile(ds, state.rulesEra, e.series);
   const done = Object.values(state.results).filter((r) => {
     const ev = state.calendar.find((c) => c.id === r.eventId);
     return ev && ev.series === e.series && ev.kind === 'points';
@@ -123,7 +123,7 @@ export function visibility(state: CareerState, ds: Dataset, entryId: string): nu
   if (!e) return 0;
   const c = state.ledgers[e.series].owner.comps[entryId];
   if (!c || !c.starts) return 0.4;
-  const field = ruleProfile(ds, state.startEra, e.series).gridTarget;
+  const field = ruleProfile(ds, state.rulesEra, e.series).gridTarget;
   const avg = c.sumFinish / c.starts;
   return clamp(0.75 * (1 - (avg - 1) / field) + 0.25 * Math.min(1, c.lapsLed / 300), 0, 1);
 }
@@ -323,7 +323,7 @@ export function negotiateSponsor(state: CareerState, ds: Dataset, offerId: strin
     return { ok: false, message: `${offer.name} declined these terms (ask ×${ask.toFixed(2)}). They signal a ceiling near ×${(offer.willingness - 0.03).toFixed(2)}. ${remaining} attempt(s) left.` };
   }
   const value = offer.baseValue * ask;
-  const races = ruleProfile(ds, state.startEra, entry.series).scheduledRaces;
+  const races = ruleProfile(ds, state.rulesEra, entry.series).scheduledRaces;
   const goal = { ...offer.goal, target: t.goal === 'stretch' ? Math.ceil(offer.goal.target * 1.4) : t.goal === 'easier' ? Math.max(1, Math.floor(offer.goal.target * 0.7)) : offer.goal.target };
   if (offer.goal.type === 'points_position') goal.target = t.goal === 'stretch' ? Math.max(1, Math.floor(offer.goal.target * 0.7)) : t.goal === 'easier' ? Math.ceil(offer.goal.target * 1.3) : offer.goal.target;
   const deal: SponsorDeal = {

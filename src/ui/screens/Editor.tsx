@@ -428,7 +428,7 @@ function TitleForm({ onAdd, series }: { onAdd: (c: EditCommand) => void; series:
   return (
     <div className="stack">
       <p className="small">
-        Forces a {seriesName(s, ds, series)} championship through the {s.startEra} rules ({p.format.replace('_', ' ')}) using the smallest finish changes needed. In an elimination finale the target only has to finish ahead of the other finalists; someone else can still win the race.
+        Forces a {seriesName(s, ds, series)} championship through the {s.rulesEra} rules ({p.format.replace('_', ' ')}) using the smallest finish changes needed. In an elimination finale the target only has to finish ahead of the other finalists; someone else can still win the race.
       </p>
       <Tabs label="Ledger" value={ledger} onChange={(v) => { setLedger(v); setId(''); }} items={[{ id: 'driver', label: 'Driver title' }, { id: 'owner', label: 'Owner title' }]} />
       <label className="field">

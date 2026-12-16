@@ -16,7 +16,7 @@ import {
   SponsorOffer,
 } from './types';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export interface Competitor {
   id: string;
@@ -181,6 +181,8 @@ export interface CareerState {
   name: string;
   seed: number;
   startEra: Era;
+  /** The rules year in force this season: the latest dataset era reached (2008, 2012, 2016, 2019, 2026). */
+  rulesEra: Era;
   year: number;
   seasonNumber: number;
   mode: Mode;
@@ -213,4 +215,10 @@ export interface CareerState {
 export function nextId(state: CareerState, prefix: string): string {
   state.counter += 1;
   return `${prefix}-${state.year}-${state.counter}`;
+}
+
+/** The dataset era whose rules apply in a given year: the latest era on or before it. */
+export function eraForYear(year: number): Era {
+  const eras = ([2008, 2012, 2016, 2019, 2026] as Era[]).filter((e) => e <= year);
+  return eras.length ? eras[eras.length - 1] : 2008;
 }

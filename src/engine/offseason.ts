@@ -9,9 +9,10 @@ import { driverOvr, ovr, ovrRaw } from './ratings';
 import { Rng, clamp } from './rng';
 import { standings } from './scoring';
 import { seasonComplete } from './season';
-import { CareerState, FAOffer, OFFSEASON_STEPS, OffseasonStep, SeasonHistory, StandingRow } from './state';
+import { CareerState, eraForYear, FAOffer, OFFSEASON_STEPS, OffseasonStep, SeasonHistory, StandingRow } from './state';
 import { Contract, Driver, Entry, NATIONAL, SERIES, SeriesId, SKILL_KEYS, SKILL_WEIGHTS } from './types';
-import { addContract, makeFictionalDriver, prepareSeason, seedSponsors } from './world';
+import { addContract, addFictionalEntrant, makeFictionalDriver, prepareSeason, seedSponsors } from './world';
+import { formatLabel, ruleProfile } from './rules';
 
 export function canEnterOffseason(state: CareerState): { ok: boolean; reason: string } {
   if (state.phase === 'offseason') return { ok: false, reason: 'Already in the offseason.' };
@@ -68,7 +69,7 @@ export function closeSeason(state: CareerState, ds: Dataset) {
   const o = state.offseason!;
   const h: SeasonHistory = {
     year: state.year,
-    era: state.startEra,
+    era: state.rulesEra,
     seriesNames: {} as SeasonHistory['seriesNames'],
     champions: {} as SeasonHistory['champions'],
     standings: {} as SeasonHistory['standings'],
@@ -297,9 +298,64 @@ function seatQuality(state: CareerState, e: Entry) {
   return perf ? (perf.power + perf.handling + perf.durability) / 3 : 50;
 }
 
+/**
+ * When next season reaches a new rules year (2012, 2016, 2019, 2026), series
+ * names, points formats and calendars change at the season start. Grid sizes
+ * change here, before free agency: the weakest AI entries shut down when a
+ * grid shrinks (their drivers become free agents) and fictional entrants join
+ * when it grows (their seats go to the market). Player entries are never cut.
+ */
+export function applyRulesChange(state: CareerState, ds: Dataset): string[] {
+  const from = state.rulesEra;
+  const to = eraForYear(state.year + 1);
+  if (to === from) return [];
+  const o = state.offseason;
+  const notes: string[] = [];
+  for (const series of SERIES) {
+    const a = ruleProfile(ds, from, series);
+    const b = ruleProfile(ds, to, series);
+    if (a.seriesName !== b.seriesName) notes.push(`${a.seriesName} becomes the ${b.seriesName}.`);
+    if (formatLabel(a) !== formatLabel(b) || a.finish[0] !== b.finish[0] || !!a.stage !== !!b.stage)
+      notes.push(`${b.seriesName}: ${formatLabel(b)}${b.stage ? ', with stage points' : ''} (win worth ${b.finish[0]} points).`);
+    if (a.scheduledRaces !== b.scheduledRaces) notes.push(`${b.seriesName}: ${b.scheduledRaces} races (was ${a.scheduledRaces}).`);
+    const active = () => Object.values(state.entries).filter((e) => e.series === series && e.active);
+    const target = b.gridTarget;
+    if (active().length > target) {
+      const strength = (e: Entry) => {
+        const perf = state.orgs[e.orgId].perf[series];
+        return (e.fictional ? -100 : 0) + (perf ? (perf.power + perf.handling) / 2 : 40) + state.orgs[e.orgId].reputation * 20;
+      };
+      const cut = active()
+        .filter((e) => !isPlayerOrg(state, e.orgId))
+        .sort((x, y) => strength(x) - strength(y) || x.id.localeCompare(y.id))
+        .slice(0, active().length - target);
+      for (const e of cut) {
+        e.active = false;
+        e.nextYearDriverId = null;
+        for (const c of Object.values(state.contracts)) if (c.entryId === e.id && c.endYear > state.year) c.endYear = state.year;
+        o?.log.push(`${state.orgs[e.orgId].name} closes #${e.number} (${series}): the ${to} grid is ${target} cars.`);
+      }
+      notes.push(`${b.seriesName}: the field shrinks to ${target} cars; ${cut.length} entr${cut.length === 1 ? 'y closes' : 'ies close'}.`);
+    } else if (active().length < target) {
+      const add = target - active().length;
+      for (let i = 0; i < add; i++) {
+        const e = addFictionalEntrant(state, ds, series, to);
+        o?.log.push(`New fictional entrant #${e.number} joins ${b.seriesName} for ${state.year + 1}.`);
+      }
+      notes.push(`${b.seriesName}: the field grows to ${target} cars; ${add} new entr${add === 1 ? 'y' : 'ies'} look for drivers.`);
+    }
+  }
+  if (notes.length) {
+    o?.log.push(`Rules change for ${state.year + 1} (${to} rules): ${notes.join(' ')}`);
+    inbox(state, 'info', `New rules for ${state.year + 1}`, notes.join(' '));
+  }
+  return notes;
+}
+
 export function resolveContracts(state: CareerState, ds: Dataset) {
   const o = state.offseason!;
   const next = state.year + 1;
+  applyRulesChange(state, ds);
   // AI extensions and releases.
   for (const c of Object.values(state.contracts)) {
     const org = state.orgs[c.orgId];
@@ -602,6 +658,7 @@ export function startNextSeason(state: CareerState, ds: Dataset) {
     if (!e.active || !state.orgs[e.orgId].aiControlled) continue;
     if (!activeSponsors(state, e.id).some((s) => s.slot === 'primary')) seedSponsors(state, e, Rng.from(state.seed, 'sponsor', next, e.id));
   }
-  inbox(state, 'info', `Season ${next} begins`, `Ledgers reset. The ${state.startEra} rules profile and look carry forward.`);
+  const changed = state.history.length && state.history[state.history.length - 1].era !== state.rulesEra;
+  inbox(state, 'info', `Season ${next} begins`, changed ? `Ledgers reset. ${next} runs under the ${state.rulesEra} rules: ${SERIES.map((x) => profileFor(state, ds, x).seriesName).join(', ')}.` : `Ledgers reset. The ${state.rulesEra} rules carry forward.`);
   void ovr;
 }

@@ -358,7 +358,7 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
       const e = state.entries[id] ?? (state.entries[id] = newEntry(f, era));
       e.fillPriority = f.fillPriority;
       const dId = `gen-${era}-${series}-${f.carNumber}`;
-      const d = makeFictionalDriver(Rng.from(o.seed, 'gen', dId), usedNames, { series, year: era, id: dId, note: `Generated for the ${f.team} #${f.carNumber} fill seat (FILL_ENTRY priority ${f.fillPriority ?? '—'})` });
+      const d = makeFictionalDriver(Rng.from(o.seed, 'gen', dId), usedNames, { series, year: era, id: dId, ovrMin: ratingNorm(ds, series, 0.03), ovrMax: ratingNorm(ds, series, 0.35), note: `Generated for the ${f.team} #${f.carNumber} fill seat (FILL_ENTRY priority ${f.fillPriority ?? '—'})` });
       state.drivers[d.id] = d;
       e.active = true;
       e.driverId = d.id;
@@ -388,7 +388,7 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
       if (!state.orgs[oid]) state.orgs[oid] = { ...fictionalOrg(oid, team) };
       const e: Entry = { ...newEntry({ recordType: 'ENTRY', season: era, series, seriesName: prof.seriesName, carNumber: String(n), team, manufacturer: 'Chevrolet', entryStatus: 'fictional', scheduledRaces: prof.scheduledRaces, entryStarts: null, entryStartsEstimate: null, rotationRaw: null, rotation: [], ber: { match: null, url: null, title: null, series: null, year: null, categoryUrl: null }, fillPriority: null, entryStatsBasis: null, details: null }, era), historical: null, fictional: true, ber: null };
       const dId = `gen-${era}-${series}-x${n}`;
-      const d = makeFictionalDriver(Rng.from(o.seed, 'gen', dId), usedNames, { series, year: era, id: dId, note: 'Generated for a fictional entrant (no historical seat available)' });
+      const d = makeFictionalDriver(Rng.from(o.seed, 'gen', dId), usedNames, { series, year: era, id: dId, ovrMin: ratingNorm(ds, series, 0.02), ovrMax: ratingNorm(ds, series, 0.25), note: 'Generated for a fictional entrant (no historical seat available)' });
       state.drivers[d.id] = d;
       e.active = true;
       e.driverId = d.id;
@@ -454,6 +454,22 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
   }
   prepareSeason(state, ds);
   return state;
+}
+
+const NORMS = new Map<string, number[]>();
+/**
+ * The CSV's rating spread for a series (drivers with 10+ starts, all five
+ * years): generated drivers are drawn from it so a series keeps its level
+ * as real drivers move up or retire.
+ */
+export function ratingNorm(ds: Dataset, series: SeriesId, q: number): number {
+  let v = NORMS.get(series);
+  if (!v) {
+    v = ds.drivers.filter((r) => r.series === series && (r.starts ?? 0) >= 10).map((r) => ovr(r.skills)).sort((a, b) => a - b);
+    if (!v.length) v = [60];
+    NORMS.set(series, v);
+  }
+  return v[Math.min(v.length - 1, Math.max(0, Math.floor(q * (v.length - 1))))];
 }
 
 /**

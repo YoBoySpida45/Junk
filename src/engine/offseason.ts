@@ -12,7 +12,7 @@ import { seasonComplete } from './season';
 import { CareerState, eraForYear, FAOffer, OFFSEASON_STEPS, OffseasonStep, SeasonHistory, StandingRow } from './state';
 import { Contract, Driver, Entry, NATIONAL, SERIES, SeriesId, SKILL_KEYS, SKILL_WEIGHTS } from './types';
 import { aiCandidates, expectedOvr, LEVEL, offerSalary, seatQuality, seatTier, seriesOvrs, transferDriver, wantsMove, ladderAllows } from './market';
-import { addContract, addFictionalEntrant, makeFictionalDriver, prepareSeason, seedSponsors } from './world';
+import { addContract, addFictionalEntrant, makeFictionalDriver, ratingNorm, prepareSeason, seedSponsors } from './world';
 import { formatLabel, ruleProfile } from './rules';
 
 export function canEnterOffseason(state: CareerState): { ok: boolean; reason: string } {
@@ -176,46 +176,111 @@ function trainingFor(state: CareerState, d: Driver) {
   return { training: org ? org.ops.simulator / 3 : 0.2, conditioning: org ? org.ops.conditioning / 3 : 0 };
 }
 
-/** Apply an OVR delta through skill-specific changes (all series scales move together). */
+/**
+ * Apply an OVR delta through skill-specific changes (all series scales move
+ * together). Young drivers gain most in racecraft, consistency and finishing
+ * races; older drivers lose raw pace and qualifying first and keep racecraft.
+ */
 export function applySkillDelta(d: Driver, delta: number, rng: Rng) {
+  const youngShape: Partial<Record<string, number>> = { racecraft: 1.35, consistency: 1.3, raceCompletion: 1.25, racePace: 0.9, qualifying: 0.85 };
+  const oldShape: Partial<Record<string, number>> = { racePace: 1.35, qualifying: 1.45, racecraft: 0.55, consistency: 0.75, raceCompletion: 0.9 };
+  const shape = delta >= 0 ? youngShape : oldShape;
   const mult: Record<string, number> = {};
   let wsum = 0;
   for (const k of SKILL_KEYS) {
-    mult[k] = 0.55 + rng.next() * 0.9;
+    mult[k] = (shape[k] ?? 1) * (0.6 + rng.next() * 0.8);
     wsum += mult[k] * SKILL_WEIGHTS[k];
   }
   for (const k of SKILL_KEYS) mult[k] /= wsum;
   for (const s of SERIES) for (const k of SKILL_KEYS) d.skills[s][k] = clamp(d.skills[s][k] + delta * mult[k], 1, 99);
 }
 
-export function developDriver(state: CareerState, d: Driver, rng: Rng): { before: number; after: number; reason: string } {
+/**
+ * How each driver's season compared with their rating: finishing position in
+ * their main series' points against where their OVR ranks among the same
+ * drivers. +1 is a big over-achiever, -1 a big under-achiever.
+ */
+export function seasonPerformance(state: CareerState): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const series of SERIES) {
+    const comps = Object.values(state.ledgers[series]?.driver.comps ?? {}).filter((c) => c.starts >= 6 && state.drivers[c.id]);
+    if (comps.length < 6) continue;
+    const byPts = [...comps].sort((a, b) => (b.seasonPoints ?? b.points) / Math.max(1, b.starts) - (a.seasonPoints ?? a.points) / Math.max(1, a.starts));
+    const byOvr = [...comps].sort((a, b) => driverOvr(state.drivers[b.id], series) - driverOvr(state.drivers[a.id], series));
+    const n = comps.length;
+    for (const c of comps) {
+      const gap = (byOvr.indexOf(c) - byPts.indexOf(c)) / n; // positive: finished above their rating
+      const prev = out.get(c.id);
+      const sig = clamp(gap * 3, -1, 1);
+      // A driver's main series (most starts) decides.
+      if (prev === undefined || (state.ledgers[series].driver.comps[c.id]?.starts ?? 0) > 12) out.set(c.id, sig);
+    }
+  }
+  return out;
+}
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+
+export function developDriver(state: CareerState, d: Driver, rng: Rng, perf = 0): { before: number; after: number; reason: string } {
   const before = ovrRaw(d.skills[d.homeSeries]);
   d.age += 1;
   const { training, conditioning } = trainingFor(state, d);
   const use = seatUse(state, d);
+  const parts: string[] = [];
   let delta = 0;
-  let reason = '';
-  if (d.age <= d.peakAge) {
+  const past = d.age - d.peakAge;
+  if (past <= -2) {
+    // Growth years: tapers as the driver nears their potential instead of stopping dead.
     const headroom = Math.max(0, d.potential - before);
-    const ageFactor = 0.75 + 0.25 * clamp((d.peakAge - d.age) / 6, 0, 1);
-    delta = Math.min(headroom, d.devRate * ageFactor * (0.55 + 0.25 * training + 0.2 * use));
-    reason = `Pre-peak growth (age ${d.age}, training ${training.toFixed(2)}, seat use ${use.toFixed(2)}, headroom ${headroom.toFixed(1)})`;
+    const taper = clamp(headroom / 6, 0, 1);
+    const level = 1 + 0.06 * LEVEL[d.homeSeries]; // racing against better drivers teaches more
+    const youth = d.age <= 22 ? 1.5 : d.age <= 25 ? 1.2 : 1;
+    const base = d.devRate * (0.45 + 0.3 * training + 0.25 * use) * level * youth * taper;
+    const form = perf * 0.9 * (0.5 + 0.5 * taper);
+    delta = base + form + rng.normal(0, 0.45);
+    parts.push(`growth ${r1(base)}`);
+    if (Math.abs(form) >= 0.2) parts.push(`${form > 0 ? 'strong' : 'weak'} season ${form > 0 ? '+' : ''}${r1(form)}`);
+    if (use < 0.3) parts.push('little seat time');
+    // Young drivers sometimes break out, or stall.
+    if (d.age <= 25 && rng.chance(0.08)) {
+      const jump = rng.range(1.5, 4);
+      delta += jump;
+      d.potential = clamp(Math.round(d.potential + rng.range(2, 5)), 1, 99);
+      parts.push(`breakout +${r1(jump)}, potential up to ${d.potential}`);
+    } else if (d.age <= 25 && rng.chance(0.06)) {
+      delta *= 0.3;
+      d.potential = clamp(Math.round(Math.max(before + 1, d.potential - rng.range(2, 5))), 1, 99);
+      parts.push(`stalled, potential down to ${d.potential}`);
+    }
+    delta = Math.min(delta, headroom + 1.5);
+  } else if (past <= 1) {
+    // Prime: small gains if there is room, otherwise steady; form still matters a little.
+    const headroom = Math.max(0, d.potential - before);
+    delta = Math.min(headroom, d.devRate * 0.35) * (0.6 + 0.4 * use) + perf * 0.5 + rng.normal(0, 0.4);
+    parts.push('prime years');
+    if (Math.abs(perf) >= 0.4) parts.push(perf > 0 ? 'strong season' : 'weak season');
   } else {
-    const loss = d.declineRate * (1 + 0.08 * Math.min(10, d.age - d.peakAge)) * (1 - 0.15 * conditioning);
-    delta = -loss;
-    reason = `Post-peak decline (age ${d.age}, ${d.age - d.peakAge} past peak${conditioning ? `, conditioning −${Math.round(15 * conditioning)}%` : ''})`;
+    // Decline: slow at first, faster past 38-40; conditioning and a good season slow it.
+    const steep = 1 + 0.1 * Math.min(12, past - 1) + (d.age >= 40 ? 0.35 : 0) + (d.age >= 43 ? 0.5 : 0);
+    const loss = d.declineRate * steep * (1 - 0.18 * conditioning) * rng.range(0.6, 1.4);
+    const form = perf > 0 ? perf * 0.6 : perf * 0.3;
+    delta = -loss + form;
+    parts.push(`decline ${r1(-loss)} (${past} past peak)`);
+    if (conditioning) parts.push(`conditioning ${Math.round(18 * conditioning)}%`);
+    if (Math.abs(form) >= 0.2) parts.push(`${form > 0 ? 'strong' : 'weak'} season ${form > 0 ? '+' : ''}${r1(form)}`);
   }
   applySkillDelta(d, delta, rng);
   const after = ovrRaw(d.skills[d.homeSeries]);
-  return { before, after, reason };
+  return { before, after, reason: `Age ${d.age}: ${parts.join(', ')}` };
 }
 
 export function developPeople(state: CareerState, ds: Dataset) {
   const o = state.offseason!;
+  const perf = seasonPerformance(state);
   for (const d of Object.values(state.drivers)) {
     if (d.retired) continue;
     const rng = Rng.from(state.seed, 'develop', state.year, d.id);
-    const r = developDriver(state, d, rng);
+    const r = developDriver(state, d, rng, perf.get(d.id) ?? 0);
     if (Math.round(r.before) !== Math.round(r.after) || Math.abs(r.after - r.before) > 0.3) d.ratingLog.push({ year: state.year, before: Math.round(r.before * 10) / 10, after: Math.round(r.after * 10) / 10, reason: r.reason });
     if (d.age >= d.retirementAge) retireDriver(state, d, `Reached retirement age ${d.retirementAge}`);
   }
@@ -613,7 +678,8 @@ function ensureProspects(state: CareerState, ds: Dataset, rng: Rng) {
     const series = rng.pick(['ARCA', 'ARCA', 'TRUCK', 'TRUCK', 'TRUCK'] as SeriesId[]); // prospects start low on the ladder
     const id = `pros-${state.year}-${o.faRound}-${i}`;
     if (state.drivers[id]) continue;
-    const d = makeFictionalDriver(Rng.from(state.seed, 'prospect', id), used, { series, year: state.year + 1, id, ageMin: series === 'ARCA' ? 16 : 17, ageMax: 22, ovrMin: 48, ovrMax: 66, note: `Generated prospect (${state.year} offseason market)` });
+    // Prospects come in across the lower half of the series' real rating spread, with room to grow.
+    const d = makeFictionalDriver(Rng.from(state.seed, 'prospect', id), used, { series, year: state.year + 1, id, ageMin: series === 'ARCA' ? 16 : 17, ageMax: 22, ovrMin: ratingNorm(ds, series, 0.1), ovrMax: ratingNorm(ds, series, 0.6), potentialMax: Math.min(99, ratingNorm(ds, series, 0.97) + 4), note: `Generated prospect (${state.year} offseason market)` });
     state.drivers[id] = d; // generated at their age for the coming season (aging already ran)
     o.prospects.push(id);
   }
@@ -635,9 +701,8 @@ export function fillOpenSeats(state: CareerState, ds: Dataset) {
     }
     const id = `gen-${state.year + 1}-${e.series}-${e.number}-${e.orgId.slice(4, 12)}`;
     // A journeyman at the series' lower end, not a teenager: national seats go to drivers with some miles.
-    const ovrs = seriesOvrs(state, e.series);
-    const lo = ovrs.length ? ovrs[Math.floor(ovrs.length * 0.05)] : 50;
-    const hi = ovrs.length ? ovrs[Math.floor(ovrs.length * 0.3)] : 60;
+    const lo = ratingNorm(ds, e.series, 0.05);
+    const hi = ratingNorm(ds, e.series, 0.35);
     const senior = LEVEL[e.series] >= 2;
     const d = state.drivers[id] ?? makeFictionalDriver(Rng.from(state.seed, 'fill', id), used, { series: e.series, year: state.year + 1, id, ageMin: senior ? 24 : 18, ageMax: senior ? 34 : 26, ovrMin: Math.min(lo, hi), ovrMax: Math.max(lo, hi), note: 'Generated to fill a seat no free agent took' });
     if (!state.drivers[id]) state.drivers[id] = d;

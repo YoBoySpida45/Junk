@@ -103,7 +103,14 @@ describe('points & playoffs CSV', () => {
       const p = ruleProfile(ds, era, series);
       const l = s.ledgers[series].driver;
       const q = new Set(l.post.qualifiers);
-      const winners = Object.values(l.comps).filter((c) => c.eligible && c.rsWins > 0 && c.rsRank! <= p.winnerTopN! && c.starts >= p.regularSeasonRaces - 3);
+      // Regular-season starts (the waiver rule counts races before the cut, not the whole season).
+      const rsStarts = new Map<string, number>();
+      for (const r of Object.values(s.results)) {
+        const ev = s.calendar.find((e) => e.id === r.eventId)!;
+        if (ev.series !== series || ev.kind !== 'points' || ev.raceIndex! > p.regularSeasonRaces) continue;
+        for (const id of new Set(r.receipt.items.filter((i) => i.ledger === 'driver').map((i) => i.competitorId))) rsStarts.set(id, (rsStarts.get(id) ?? 0) + 1);
+      }
+      const winners = Object.values(l.comps).filter((c) => c.eligible && c.rsWins > 0 && c.rsRank! <= p.winnerTopN! && (rsStarts.get(c.id) ?? 0) >= p.regularSeasonRaces - 3);
       if (winners.length <= p.qualifiers) for (const w of winners) expect(q.has(w.id), `${era} ${series} ${w.name}`).toBe(true);
       for (const id of q) expect(l.post.via?.[id]).toBeTruthy();
     }

@@ -129,6 +129,14 @@ export interface Driver {
   careerLines: CareerLine[];
   ratingLog: RatingChange[];
   generatedNote?: string;
+  /**
+   * Real drivers from a later CSV year who enter an older career as rookies:
+   * their real ceiling on the Cup scale, kept so moving up the ladder does not
+   * lose it to the 99 cap of a lower series' scale.
+   */
+  cupPotential?: number;
+  /** The CSV year this real driver was taken from, when they entered as a rookie before it. */
+  rookieFrom?: number;
 }
 
 export interface TeamPerf {
@@ -192,6 +200,12 @@ export interface Entry {
   fictional: boolean;
   fillPriority: number | null;
   nextYearDriverId: string | null; // offseason planning
+  /**
+   * A part-time Cup or O'Reilly car with no regular driver: drivers from the
+   * series below rotate through it (O'Reilly drivers in Cup; Truck and ARCA
+   * drivers in O'Reilly), each keeping their own full-time ride.
+   */
+  rideShare?: boolean;
 }
 
 export interface Contract {

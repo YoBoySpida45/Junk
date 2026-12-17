@@ -55,7 +55,7 @@ function RosterLists() {
                     <td><DriverLink id={e.driverId} /></td>
                     <td className="num">{e.driverId ? driverOvr(s.drivers[e.driverId], e.series) : '—'}</td>
                     <td className="small">{e.guests.map((g) => `${s.drivers[g.driverId]?.name} (${g.races})`).join(', ') || '—'}</td>
-                    <td className="small">{e.status.replace(/_/g, ' ')}{e.fictional ? <span className="chip fict" style={{ marginLeft: 4 }}>fictional</span> : null}</td>
+                    <td className="small">{e.status.replace(/_/g, ' ')}{e.rideShare ? <span className="chip" style={{ marginLeft: 4 }} title="No regular driver: drivers from the series below share this car and keep their own rides">lower-series drivers</span> : null}{e.fictional ? <span className="chip fict" style={{ marginLeft: 4 }}>fictional</span> : null}</td>
                     {s.phase === 'offseason' ? <td className="small">{e.nextYearDriverId ? s.drivers[e.nextYearDriverId]?.name : <span className="chip warn">open</span>}</td> : null}
                   </tr>
                 ))}
@@ -150,7 +150,7 @@ function DriverPage({ id }: { id: string }) {
           <h1>{d.name}</h1>
           <div className="muted small">
             Age {d.age} · home series {SERIES_SHORT[d.homeSeries]} · declared {SERIES_SHORT[d.declaredSeries]} {d.pointsEligible ? '' : '· not driver-points eligible'}
-            {d.fictional ? ' · fictional (generated)' : d.historical ? ' · historical (CSV)' : ''}
+            {d.fictional ? ' · fictional (generated)' : d.rookieFrom ? ` · real driver, entered early as a rookie (CSV ${d.rookieFrom})` : d.historical ? ' · historical (CSV)' : ''}
           </div>
         </div>
         <div className="kpi" style={{ textAlign: 'right' }}>
@@ -158,7 +158,7 @@ function DriverPage({ id }: { id: string }) {
           <b>{driverOvr(d, series)}</b>
         </div>
       </div>
-      {d.generatedNote ? <p className="chip fict">{d.generatedNote}</p> : null}
+      {d.generatedNote ? <p className={d.fictional ? 'chip fict' : 'chip'}>{d.generatedNote}</p> : null}
       <div className="grid cols-2">
         <section className="card">
           <h2>Ratings</h2>

@@ -14,6 +14,7 @@ import { Contract, Driver, Entry, NATIONAL, SERIES, SeriesId, SKILL_KEYS, SKILL_
 import { aiCandidates, checkTransfer, expectedOvr, LEVEL, offerSalary, seatQuality, seatTier, seriesOvrs, transferDriver, wantsMove, ladderAllows } from './market';
 import { addContract, addFictionalEntrant, makeFictionalDriver, ratingNorm, prepareSeason, seedSponsors } from './world';
 import { formatLabel, ruleProfile } from './rules';
+import { addArrivingRookies, placeRookieGuests, staffRideShares, usesRideShare } from './rideshare';
 
 export function canEnterOffseason(state: CareerState): { ok: boolean; reason: string } {
   if (state.phase === 'offseason') return { ok: false, reason: 'Already in the offseason.' };
@@ -245,11 +246,15 @@ export function developDriver(state: CareerState, d: Driver, rng: Rng, perf = 0)
     if (d.age <= 25 && rng.chance(0.08)) {
       const jump = rng.range(1.5, 4);
       delta += jump;
-      d.potential = clamp(Math.round(d.potential + rng.range(2, 5)), 1, 99);
+      const up = rng.range(2, 5);
+      d.potential = clamp(Math.round(d.potential + up), 1, 99);
+      if (d.cupPotential !== undefined) d.cupPotential = Math.round(d.cupPotential + up);
       parts.push(`breakout +${r1(jump)}, potential up to ${d.potential}`);
     } else if (d.age <= 25 && rng.chance(0.06)) {
       delta *= 0.3;
-      d.potential = clamp(Math.round(Math.max(before + 1, d.potential - rng.range(2, 5))), 1, 99);
+      const down = rng.range(2, 5);
+      d.potential = clamp(Math.round(Math.max(before + 1, d.potential - down)), 1, 99);
+      if (d.cupPotential !== undefined) d.cupPotential = Math.round(d.cupPotential - down);
       parts.push(`stalled, potential down to ${d.potential}`);
     }
     delta = Math.min(delta, headroom + 1.5);
@@ -417,6 +422,8 @@ export function resolveContracts(state: CareerState, ds: Dataset) {
   const o = state.offseason!;
   const next = state.year + 1;
   applyRulesChange(state, ds);
+  // Real drivers from later CSV years who turn 18 enter the market as rookies.
+  addArrivingRookies(state, ds);
   // AI extensions and releases.
   for (const c of Object.values(state.contracts)) {
     const org = state.orgs[c.orgId];
@@ -624,7 +631,10 @@ export function runFreeAgencyRound(state: CareerState, ds: Dataset) {
     const e = queue().find((x) => !done.has(x.id));
     if (!e) break;
     done.add(e.id);
-    const cands = aiCandidates(state, e, pool.filter((d) => (targeted.get(d.id) ?? 0) < 3 && !seatedDriverIds(state).has(d.id)), rng, 3 - sameSeriesMoves(e.series));
+    // A part-time car shared by lower-series drivers only goes full-time for a proven,
+    // real free agent at that level (never a generated driver or a transfer).
+    const avail = pool.filter((d) => (targeted.get(d.id) ?? 0) < 3 && !seatedDriverIds(state).has(d.id) && (!e.rideShare || (!d.fictional && LEVEL[d.homeSeries] >= LEVEL[e.series])));
+    const cands = aiCandidates(state, e, avail, rng, 3 - sameSeriesMoves(e.series)).filter((c) => !e.rideShare || c.kind === 'free_agent');
     for (const c of cands.slice(0, 4)) {
       if (rng.chance(0.25) && c !== cands[cands.length - 1]) continue; // teams do not always take their first choice
       if (c.kind === 'free_agent') {
@@ -684,6 +694,8 @@ export function signForNextYear(state: CareerState, ds: Dataset, f: FAOffer) {
   if (d.homeSeries !== e.series) {
     const shift = SERIES_OFFSET[e.series] - SERIES_OFFSET[d.homeSeries];
     d.potential = clamp(d.potential + shift, 1, 99);
+    // Real rookies keep their real ceiling, which a lower series' 99 cap may have hidden.
+    if (d.cupPotential !== undefined) d.potential = clamp(Math.max(d.potential, Math.round(d.cupPotential + SERIES_OFFSET[e.series])), 1, 99);
     state.offseason?.log.push(`${d.name} moves ${SERIES_LEVEL[e.series] > SERIES_LEVEL[d.homeSeries] ? 'up' : 'down'} from ${d.homeSeries} to ${e.series}.`);
     d.homeSeries = e.series;
   }
@@ -711,6 +723,8 @@ function ensureProspects(state: CareerState, ds: Dataset, rng: Rng) {
 export function fillOpenSeats(state: CareerState, ds: Dataset) {
   const used = new Set(Object.values(state.drivers).map((d) => d.name));
   for (const e of openings(state)) {
+    // A part-time car keeps rotating lower-series drivers unless someone signed for it.
+    if (e.rideShare) continue;
     if (isPlayerOrg(state, e.orgId) && !state.gm.automateManagement) {
       // The player keeps control: use the best free agent willing to take a one-year deal, else generate.
       const fa = freeAgents(state).filter((d) => d.age >= MIN_AGE[e.series] && ladderAllows(state, d, e.series)).sort((a, b) => driverOvr(b, e.series) - driverOvr(a, e.series))[0];
@@ -719,6 +733,24 @@ export function fillOpenSeats(state: CareerState, ds: Dataset) {
         inbox(state, 'warning', `Seat filled: #${e.number}`, `${fa.name} was placed in your open seat on a one-year deal.`);
         continue;
       }
+    }
+    if (usesRideShare(e.series)) {
+      // Cup and O'Reilly: no generated driver; the car runs part-time with drivers from the series below.
+      e.rideShare = true;
+      e.status = 'part_time';
+      state.offseason?.log.push(`${state.orgs[e.orgId].name} #${e.number} (${e.series}) will run part-time with lower-series drivers.`);
+      if (isPlayerOrg(state, e.orgId)) inbox(state, 'warning', `#${e.number} runs part-time`, `Nobody signed for #${e.number}, so drivers from the series below will share it next season. Sign a driver in free agency to make it a full-time car.`);
+      continue;
+    }
+    // Truck and ARCA: a real rookie without a ride first, else a generated driver.
+    const rookie = !isPlayerOrg(state, e.orgId) || state.gm.automateManagement
+      ? freeAgents(state)
+          .filter((d) => d.rookieFrom && d.age <= 25 && d.age >= MIN_AGE[e.series] && ladderAllows(state, d, e.series))
+          .sort((a, b) => b.potential - a.potential || a.id.localeCompare(b.id))[0]
+      : undefined;
+    if (rookie) {
+      signForNextYear(state, ds, { id: `fill-${e.id}-${state.year}`, orgId: e.orgId, entryId: e.id, driverId: rookie.id, salary: ECON[e.series].salaryMin, years: 2, role: 'full_time', status: 'accepted', byPlayer: false, round: 99 });
+      continue;
     }
     const id = `gen-${state.year + 1}-${e.series}-${e.number}-${e.orgId.slice(4, 12)}`;
     // A journeyman at the series' lower end, not a teenager: national seats go to drivers with some miles.
@@ -789,11 +821,12 @@ export function startNextSeason(state: CareerState, ds: Dataset) {
     e.driverId = e.nextYearDriverId;
     e.nextYearDriverId = null;
     e.guests = [];
+    if (e.rideShare && e.driverId) e.rideShare = false; // someone signed full-time
   }
   // Declarations follow the driver's full-time seat (highest national tier).
   for (const d of Object.values(state.drivers)) {
     if (d.retired) continue;
-    const seats = Object.values(state.entries).filter((e) => e.active && e.driverId === d.id).map((e) => e.series);
+    const seats = Object.values(state.entries).filter((e) => e.active && !e.rideShare && e.driverId === d.id).map((e) => e.series);
     const nat = NATIONAL.filter((s) => seats.includes(s));
     if (seats.length) {
       d.declaredSeries = nat[0] ?? seats[0];
@@ -801,6 +834,9 @@ export function startNextSeason(state: CareerState, ds: Dataset) {
     }
     d.pointsEligible = true;
   }
+  // Part-time Cup and O'Reilly cars get their lower-series drivers; rookies without a ride get starts.
+  staffRideShares(state, ds);
+  placeRookieGuests(state, ds);
   // Drop stale contracts and sponsors to keep the save compact.
   for (const [id, c] of Object.entries(state.contracts)) if (c.endYear < next - 1) delete state.contracts[id];
   for (const [id, s] of Object.entries(state.sponsors)) if (s.status !== 'active' && s.endYear < next - 1) delete state.sponsors[id];

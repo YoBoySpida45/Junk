@@ -33,7 +33,7 @@ export function seatTier(state: CareerState, e: Entry): number {
 /** OVRs of the drivers in a series' active cars this season, sorted low to high. */
 export function seriesOvrs(state: CareerState, series: SeriesId): number[] {
   return Object.values(state.entries)
-    .filter((e) => e.active && e.series === series && e.driverId && state.drivers[e.driverId])
+    .filter((e) => e.active && !e.rideShare && e.series === series && e.driverId && state.drivers[e.driverId])
     .map((e) => driverOvr(state.drivers[e.driverId!], series))
     .sort((a, b) => a - b);
 }

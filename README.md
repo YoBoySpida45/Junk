@@ -15,7 +15,7 @@ npm install
 npm run dev          # development server at http://localhost:5173
 npm run build        # type check (tsc -b) + production build into dist/
 npm run preview      # serve the production build at http://localhost:4173
-npm test             # Vitest engine and acceptance suite (84 tests)
+npm test             # Vitest engine and acceptance suite (93 tests)
 npm run typecheck    # type check only
 ```
 
@@ -136,6 +136,22 @@ Mobile (under 900px wide) replaces the side menu with a bottom bar (Home, Calend
 - **Moves card.** Every move appears in the offseason's *Driver moves* card.
 - **Series gaps.** The rating gap between series is calibrated from drivers the CSV rates in two series: O'Reilly ratings are worth about 7 fewer Cup points, Truck 12 and ARCA 20.
 
+**Part-time cars.**
+- **Cup and O'Reilly.** A part-time car with no regular driver is shared by two or three drivers from the series below, who keep their own full-time rides:
+  - Cup cars get O'Reilly regulars (and the occasional proven Truck veteran).
+  - O'Reilly cars get Truck drivers (and ARCA drivers good enough for the step).
+
+  Generated drivers need a full season behind them before they get one of these rides. The car is restaffed every season. These cars appear as "part time · lower-series drivers" on Rosters. A seat nobody signs for in the offseason becomes one of these cars instead of getting a generated driver. A real free agent already at that level can still make it a full-time car, and a GM can sign anyone for their own.
+- **Truck and ARCA.** Part-time cars still get generated drivers, or real rookies (below).
+
+**Real rookies.** Drivers who only appear in a later CSV year enter an older career as rookies:
+- **Who.** Those first seen in the data by age 27. Late switches from other kinds of racing are not counted.
+- **When.** At 18, or at their age when the career starts if they are 18-23 then. For example, a 2019 career gets Ty Gibbs for 2020 and Carson Hocevar for 2021; a 2008 career starts with Joey Logano at 18.
+- **Where.** ARCA or Trucks, with starter ratings and their real ceiling, kept as they move up.
+- **Seats.** They take Truck and ARCA fill seats first. Rookies without a ride get a few part-time starts, and teams prefer them over generated drivers for open lower-series seats.
+
+The driver page marks them "real driver, entered early as a rookie".
+
 **Development.** Ratings follow an age curve:
 - **Growth (up to about 26).** Young drivers grow fastest, scaled by potential headroom, development rate, team training and seat time.
 - **Prime.** A flat stretch around each driver's peak age.
@@ -208,6 +224,10 @@ The driver page shows each year's change and the reasons behind it.
     - car numbers stay unique
 - **Rules years**
   - 2008→2012, 2016→2019 and 2019→2026 roll-ins switch the points format, series names, calendar and grid size, with every seat filled
+- **Part-time cars and rookies**
+  - in every start year, no Cup or O'Reilly driver is generated for that series; part-time cars are run by lower-series drivers, and nobody is in two cars in one race
+  - after offseasons, part-time cars are restaffed from below and those drivers keep their home series and declaration
+  - real rookies arrive at 18 (Ty Gibbs for 2020 and Carson Hocevar for 2021 in a 2019 career), keep their real ceiling when moving up, and late-career arrivals are not rookies
 - **Driver market and development**
   - no prospect or ARCA driver reaches Cup, in any era
   - better cars end up with better drivers

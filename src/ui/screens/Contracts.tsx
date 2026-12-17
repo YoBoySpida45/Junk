@@ -177,12 +177,13 @@ function FreeAgency() {
           <label className="field">
             Seat to fill
             <select value={entry?.id ?? ''} onChange={(e) => setEntry(e.target.value)}>
-              {open.map((e) => <option key={e.id} value={e.id}>{SERIES_SHORT[e.series]} #{e.number}</option>)}
+              {open.map((e) => <option key={e.id} value={e.id}>{SERIES_SHORT[e.series]} #{e.number}{e.rideShare ? ' (part-time car)' : ''}</option>)}
             </select>
           </label>
         ) : (
           <p className="small">All your seats are filled for next season.</p>
         )}
+        {entry?.rideShare ? <p className="small"><span className="chip">Part-time car</span> Drivers from the series below share #{entry.number}. Leave it open to keep it that way, or sign a driver to make it a full-time car.</p> : null}
         <p className="tiny muted">Drivers weigh pay, equipment, role, team reputation and career prospects. AI teams bid in the same rounds; prospects are generated (fictional) as needed.</p>
       </section>
       {entry && open.length ? (
@@ -265,7 +266,7 @@ function TransferMarket({ defaultEntryId }: { defaultEntryId?: string }) {
         <label className="field">
           Seat
           <select value={entry.id} onChange={(x) => setEntry(x.target.value)}>
-            {mine.map((e) => <option key={e.id} value={e.id}>{SERIES_SHORT[e.series]} #{e.number}{e.nextYearDriverId ? ` · ${s.drivers[e.nextYearDriverId]?.name ?? ''}` : ' · open'}</option>)}
+            {mine.map((e) => <option key={e.id} value={e.id}>{SERIES_SHORT[e.series]} #{e.number}{e.nextYearDriverId ? ` · ${s.drivers[e.nextYearDriverId]?.name ?? ''}` : e.rideShare ? ' · part-time car' : ' · open'}</option>)}
           </select>
         </label>
         <label className="field" style={{ maxWidth: 140 }}>

@@ -7,6 +7,7 @@ import { fictionalName, fictionalSponsor, liveryFor, normName, slug } from './id
 import { completeSeriesSkills, ovr, SERIES_OFFSET, skillsForOvr } from './ratings';
 import { Rng, clamp, deriveSeed, hashString } from './rng';
 import { ruleProfile } from './rules';
+import { makeRookie, placeRookieGuests, rookieSeries, rookiesFor, ROOKIE_AGE, ROOKIE_MAX_AGE, staffRideShares, usesRideShare } from './rideshare';
 import { CareerState, Competitor, eraForYear, Ledger, SAVE_VERSION } from './state';
 import {
   Contract,
@@ -339,7 +340,22 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
     }
   }
 
-  // Fill the fixed grid with fictional drivers using AUTO_GENERATE + FILL_ENTRY priority.
+  // Real drivers who only appear in later CSV years and are 18-23 now enter as
+  // rookies: first into Truck and ARCA fill seats, the rest as free agents.
+  const rookieQueue = Rng.from(o.seed, 'rookies', era).shuffle(rookiesFor(state, ds, era, ROOKIE_AGE, ROOKIE_MAX_AGE));
+  const takeRookie = (series: SeriesId): Driver | null => {
+    // ARCA seats go to the youngest, Truck seats to rookies of 19 and up.
+    const i = rookieQueue.findIndex((x) => (series === 'ARCA' ? era - x.birthYear <= 20 : era - x.birthYear >= 19));
+    if (i < 0) return null;
+    const f = rookieQueue.splice(i, 1)[0];
+    const d = makeRookie(ds, f, series, era, Rng.from(o.seed, 'rookie', f.row.driverId));
+    usedNames.add(d.name);
+    return d;
+  };
+
+  // Fill the fixed grid using AUTO_GENERATE + FILL_ENTRY priority. Cup and
+  // O'Reilly fill seats are part-time cars run by drivers from the series
+  // below; Truck and ARCA fill seats get rookies or generated drivers.
   for (const series of SERIES) {
     const prof = ruleProfile(ds, era, series);
     const gen = ds.autoGenerate.find((a) => a.season === era && a.series === series);
@@ -357,11 +373,16 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
       const id = entryIdFor(series, f.team, f.carNumber);
       const e = state.entries[id] ?? (state.entries[id] = newEntry(f, era));
       e.fillPriority = f.fillPriority;
-      const dId = `gen-${era}-${series}-${f.carNumber}`;
-      const d = makeFictionalDriver(Rng.from(o.seed, 'gen', dId), usedNames, { series, year: era, id: dId, ovrMin: ratingNorm(ds, series, 0.03), ovrMax: ratingNorm(ds, series, 0.35), note: `Generated for the ${f.team} #${f.carNumber} fill seat (FILL_ENTRY priority ${f.fillPriority ?? '—'})` });
-      state.drivers[d.id] = d;
       e.active = true;
-      e.driverId = d.id;
+      if (usesRideShare(series)) {
+        e.rideShare = true;
+        e.status = 'part_time';
+      } else {
+        const dId = `gen-${era}-${series}-${f.carNumber}`;
+        const d = takeRookie(series) ?? makeFictionalDriver(Rng.from(o.seed, 'gen', dId), usedNames, { series, year: era, id: dId, ovrMin: ratingNorm(ds, series, 0.03), ovrMax: ratingNorm(ds, series, 0.35), note: `Generated for the ${f.team} #${f.carNumber} fill seat (FILL_ENTRY priority ${f.fillPriority ?? '—'})` });
+        state.drivers[d.id] = d;
+        e.driverId = d.id;
+      }
       // Genuine part-time drivers (rated elsewhere this season) keep their assigned races.
       for (const g of f.rotation) {
         const gid = nameToId.get(normName(g.name));
@@ -387,14 +408,29 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
       const oid = orgIdFor(team);
       if (!state.orgs[oid]) state.orgs[oid] = { ...fictionalOrg(oid, team) };
       const e: Entry = { ...newEntry({ recordType: 'ENTRY', season: era, series, seriesName: prof.seriesName, carNumber: String(n), team, manufacturer: 'Chevrolet', entryStatus: 'fictional', scheduledRaces: prof.scheduledRaces, entryStarts: null, entryStartsEstimate: null, rotationRaw: null, rotation: [], ber: { match: null, url: null, title: null, series: null, year: null, categoryUrl: null }, fillPriority: null, entryStatsBasis: null, details: null }, era), historical: null, fictional: true, ber: null };
-      const dId = `gen-${era}-${series}-x${n}`;
-      const d = makeFictionalDriver(Rng.from(o.seed, 'gen', dId), usedNames, { series, year: era, id: dId, ovrMin: ratingNorm(ds, series, 0.02), ovrMax: ratingNorm(ds, series, 0.25), note: 'Generated for a fictional entrant (no historical seat available)' });
-      state.drivers[d.id] = d;
       e.active = true;
-      e.driverId = d.id;
       state.entries[id] = e;
+      if (usesRideShare(series)) {
+        e.rideShare = true;
+        e.status = 'part_time';
+        continue;
+      }
+      const dId = `gen-${era}-${series}-x${n}`;
+      const d = takeRookie(series) ?? makeFictionalDriver(Rng.from(o.seed, 'gen', dId), usedNames, { series, year: era, id: dId, ovrMin: ratingNorm(ds, series, 0.02), ovrMax: ratingNorm(ds, series, 0.25), note: 'Generated for a fictional entrant (no historical seat available)' });
+      state.drivers[d.id] = d;
+      e.driverId = d.id;
     }
   }
+
+  // Rookies without a seat become free agents in their home series.
+  for (const f of rookieQueue) {
+    const r = Rng.from(o.seed, 'rookie', f.row.driverId);
+    const d = makeRookie(ds, f, rookieSeries(era - f.birthYear, r), era, r);
+    state.drivers[d.id] = d;
+  }
+  // Part-time Cup and O'Reilly cars: drivers from the series below rotate through them.
+  staffRideShares(state, ds);
+  placeRookieGuests(state, ds);
 
   // Team performance, reputation and money (seeded simulation settings).
   for (const org of Object.values(state.orgs)) {
@@ -404,7 +440,8 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
     for (const series of SERIES) {
       const ents = Object.values(state.entries).filter((e) => e.orgId === org.id && e.series === series && e.active);
       if (!ents.length) continue;
-      const hist = ents.map((e) => state.drivers[e.driverId!]).filter((d) => d && !d.fictional);
+      // Borrowed drivers in part-time cars say nothing about the team.
+      const hist = ents.filter((e) => !e.rideShare).map((e) => state.drivers[e.driverId!]).filter((d) => d && !d.fictional);
       const avg = hist.length ? hist.reduce((s, d) => s + ovr(d.skills[series]), 0) / hist.length : 0;
       let strength = hist.length ? 0.48 * (avg - SERIES_OFFSET[series] * 0.5) + 0.52 * 62 + 1.6 * Math.min(4, ents.length - 1) : 50 + orng.range(0, 7);
       strength = clamp(strength, 35, 92);
@@ -428,7 +465,7 @@ export function createCareer(ds: Dataset, o: NewCareerOptions): CareerState {
     if (!e.active || !e.driverId) continue;
     const d = state.drivers[e.driverId];
     const crng = Rng.from(o.seed, 'contract', e.id);
-    addContract(state, {
+    if (!e.rideShare) addContract(state, {
       driverId: d.id,
       orgId: e.orgId,
       series: e.series,
